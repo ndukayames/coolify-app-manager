@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { badRequest, checkCoolifyToken, checkGrafanaToken, readJson } from "@/lib/admin-api";
 import { privateJson } from "@/lib/api-response";
+import { recordAudit } from "@/lib/audit";
 import { requireAdminSession } from "@/lib/auth";
 import { createTenant, getTenantByName, listTenantOverviews, setTenantGrafanaToken } from "@/lib/tenants";
 
@@ -27,6 +28,7 @@ export async function POST(request: Request): Promise<Response> {
     if (grafanaToken) await checkGrafanaToken(grafanaToken);
     const id = createTenant(name, coolifyToken);
     if (grafanaToken) setTenantGrafanaToken(id, grafanaToken);
+    await recordAudit(session, "admin.tenant_created", { type: "tenant", id, name }, null, { tenantId: id });
     return privateJson({ id, projects });
   } catch (error) {
     return badRequest(error instanceof Error ? error.message : "The client could not be created.");

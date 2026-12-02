@@ -1,8 +1,26 @@
 import { betterAuth } from "better-auth";
+import { createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
+import { writeAudit, type AuditActor } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { getTenant, type Tenant } from "@/lib/tenants";
+
+type AuthUser = { id: string; email: string; role?: string | null; tenantId?: string | null };
+
+const actorFromUser = (user: AuthUser): AuditActor => ({
+  userId: user.id,
+  email: user.email,
+  role: user.role === "admin" ? "admin" : "client",
+  tenantId: user.role === "admin" ? null : user.tenantId ?? null,
+});
+
+// A failed sign-in has no session, so the attempted email is looked up to file the event under
+// the right client. Unknown emails are still recorded, with no user and no client.
+const actorFromEmail = (email: string): AuditActor => {
+  const user = db.prepare("SELECT id, email, role, tenantId FROM user WHERE email = ?").get(email) as AuthUser | undefined;
+  return user ? actorFromUser(user) : { userId: null, email, role: null, tenantId: null };
+};
 
 // BETTER_AUTH_SECRET and BETTER_AUTH_URL are read from the environment by Better Auth.
 export const auth = betterAuth({
@@ -24,6 +42,30 @@ export const auth = betterAuth({
   },
   session: {
     expiresIn: 60 * 60 * 24 * 7,
+  },
+  // Audit log for sign-in, sign-out and password changes. Recording never throws.
+  hooks: {
+    // Sign-out deletes the session, so the user is read before the endpoint runs.
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== "/sign-out") return;
+      const session = await getSessionFromCtx(ctx).catch(() => null);
+      if (session) writeAudit(actorFromUser(session.user as AuthUser), "auth.sign_out", null, null, ctx.headers ?? null);
+    }),
+    after: createAuthMiddleware(async (ctx) => {
+      const failed = isAPIError(ctx.context.returned);
+      const requestHeaders = ctx.headers ?? null;
+      if (ctx.path === "/sign-in/email") {
+        if (failed) {
+          const email = String((ctx.body as { email?: unknown } | undefined)?.email ?? "").trim().toLowerCase().slice(0, 320);
+          writeAudit(actorFromEmail(email), "auth.sign_in_failed", null, null, requestHeaders);
+        } else if (ctx.context.newSession) {
+          writeAudit(actorFromUser(ctx.context.newSession.user as AuthUser), "auth.sign_in", null, null, requestHeaders);
+        }
+      }
+      if (ctx.path === "/change-password" && !failed && ctx.context.session) {
+        writeAudit(actorFromUser(ctx.context.session.user as AuthUser), "auth.password_changed", null, null, requestHeaders);
+      }
+    }),
   },
 });
 

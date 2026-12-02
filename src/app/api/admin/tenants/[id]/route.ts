@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { badRequest, checkCoolifyToken, checkGrafanaToken, readJson } from "@/lib/admin-api";
 import { privateJson } from "@/lib/api-response";
+import { recordAudit } from "@/lib/audit";
 import { requireAdminSession } from "@/lib/auth";
 import { listTenantDatabases, toAdminDatabase } from "@/lib/databases";
 import { deleteTenant, getTenant, getTenantByName, renameTenant, setTenantGrafanaToken, setTenantToken } from "@/lib/tenants";
@@ -53,6 +54,9 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
       if (grafanaToken) await checkGrafanaToken(grafanaToken);
       setTenantGrafanaToken(tenant.id, grafanaToken);
     }
+    // Field names only: the tokens themselves are never recorded.
+    const fields = [body.name !== undefined && "name", body.coolifyToken && "coolify_token", body.grafanaToken !== undefined && "grafana_token"].filter(Boolean);
+    await recordAudit(session, "admin.tenant_updated", { type: "tenant", id: tenant.id, name: tenant.name }, { fields }, { tenantId: tenant.id });
     return privateJson({ message: "Client updated.", projects });
   } catch (error) {
     return badRequest(error instanceof Error ? error.message : "The client could not be updated.");
@@ -66,5 +70,7 @@ export async function DELETE(_request: Request, context: RouteContext): Promise<
   const tenant = getTenant((await context.params).id);
   if (!tenant) return privateJson({ message: "Client not found." }, { status: 404 });
   deleteTenant(tenant.id);
+  // Filed with no client: the client and its users are gone, but the event stays for Codeva.
+  await recordAudit(session, "admin.tenant_deleted", { type: "tenant", id: tenant.id, name: tenant.name });
   return privateJson({ message: `${tenant.name} and its users were removed.` });
 }

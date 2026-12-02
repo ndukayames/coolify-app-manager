@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import { badRequest, optionalPositive, readJson } from "@/lib/admin-api";
 import { privateJson } from "@/lib/api-response";
+import { recordAudit } from "@/lib/audit";
 import { requireAdminSession } from "@/lib/auth";
 import { getApplications } from "@/lib/coolify";
 import { getAllocations, getTenant, removeAllocation, setAllocation } from "@/lib/tenants";
 
 type RouteContext = { params: Promise<{ id: string }> };
+
+const appName = (apps: { uuid: string; name: string }[], uuid: unknown) => apps.find((app) => app.uuid === uuid)?.name ?? null;
 
 // The client's apps (via their own Coolify token) with their agreed plan, if any.
 export async function GET(_request: Request, context: RouteContext): Promise<Response> {
@@ -42,10 +45,12 @@ export async function PUT(request: Request, context: RouteContext): Promise<Resp
     const memoryMb = optionalPositive(body.memoryMb, "Memory", true);
     if (cpu === null && memoryMb === null) {
       removeAllocation(tenant.id, body.appUuid as string);
+      await recordAudit(session, "admin.plan_cleared", { type: "app", id: body.appUuid as string, name: appName(apps, body.appUuid) }, null, { tenantId: tenant.id });
       return privateJson({ message: "Plan cleared." });
     }
     if (cpu === null || memoryMb === null) return badRequest("Set both vCPU and memory, or clear both.");
     setAllocation(tenant.id, body.appUuid as string, { cpu, memoryMb });
+    await recordAudit(session, "admin.plan_updated", { type: "app", id: body.appUuid as string, name: appName(apps, body.appUuid) }, { cpu, memoryMb }, { tenantId: tenant.id });
     return privateJson({ message: "Plan saved." });
   } catch (error) {
     return badRequest(error instanceof Error ? error.message : "The plan could not be saved.");

@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { apiErrorResponse, privateJson } from "@/lib/api-response";
+import { recordAudit } from "@/lib/audit";
 import { requireTenantSession } from "@/lib/auth";
 import { CoolifyApiError, deployApplication, getEnvironmentVariables, updateEnvironmentVariables } from "@/lib/coolify";
-import { invalidateOverview } from "@/lib/overview-cache";
+import { diffEnv, mergeEnv } from "@/lib/env-diff";
+import { cachedAppName, invalidateOverview } from "@/lib/overview-cache";
 import type { EnvironmentVariable } from "@/lib/types";
 
 type RouteContext = { params: Promise<{ uuid: string }> };
@@ -34,13 +36,17 @@ const findInvalidVariable = (variables: unknown[]): string | null => {
   return null;
 };
 
+const appTarget = (tenantId: string, uuid: string) => ({ type: "app", id: uuid, name: cachedAppName(tenantId, uuid) });
+
 export async function GET(_request: Request, context: RouteContext): Promise<Response> {
   const session = await requireTenantSession();
   if (session instanceof NextResponse) return session;
 
   try {
     const { uuid } = await context.params;
-    return privateJson(await getEnvironmentVariables(session.tenant.coolifyToken, uuid));
+    const variables = await getEnvironmentVariables(session.tenant.coolifyToken, uuid);
+    await recordAudit(session, "env.viewed", appTarget(session.tenant.id, uuid));
+    return privateJson(variables);
   } catch (error) {
     return apiErrorResponse(error);
   }
@@ -64,6 +70,9 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
     if (problem) return privateJson({ message: problem }, { status: 400 });
 
     const { uuid } = await context.params;
+    const target = appTarget(session.tenant.id, uuid);
+    // Read first so the audit event can name the keys that changed (names only, never values).
+    const before = await getEnvironmentVariables(session.tenant.coolifyToken, uuid);
     try {
       await updateEnvironmentVariables(session.tenant.coolifyToken, uuid, variables);
     } catch (saveError) {
@@ -75,6 +84,7 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
       }
       throw saveError;
     }
+    await recordAudit(session, "env.updated", target, diffEnv(before, mergeEnv(before, variables)));
 
     if (redeploy === true) {
       try {
@@ -88,6 +98,7 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
       }
 
       invalidateOverview(session.tenant.id);
+      await recordAudit(session, "app.redeployed_after_env", target);
       return privateJson({ message: "Environment variables saved and deployment queued." });
     }
 
