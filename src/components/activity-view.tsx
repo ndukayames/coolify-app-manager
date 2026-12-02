@@ -30,6 +30,7 @@ const ACTION_LABELS: Record<string, string> = {
   "auth.mfa_failed": "Wrong two-factor code",
   "env.viewed": "Opened environment variables",
   "env.value_revealed": "Revealed a variable",
+  "env.values_revealed_all": "Revealed all variables",
   "env.updated": "Changed environment variables",
   "env.restored": "Restored environment variables",
   "app.deployed": "Deployed",
@@ -59,6 +60,8 @@ const describeDetail = (event: AuditEvent): string | null => {
   const fields = list(detail.fields);
   if (fields.length) parts.push(fields.join(", "));
   if (typeof detail.key === "string") parts.push(detail.key);
+  const keys = list(detail.keys);
+  if (keys.length) parts.push(keys.join(", "));
   if (typeof detail.commit === "string") parts.push(detail.commit.slice(0, 7));
   return parts.length ? parts.join(" · ") : null;
 };
