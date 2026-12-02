@@ -199,6 +199,39 @@ export function EnvironmentDrawer({ application, onClose, onNotice }: Environmen
     }
   };
 
+  // One request, one audit row listing every key. In developer mode, lines still holding the
+  // mask get their real value; lines the user already edited are left alone.
+  const revealAll = async () => {
+    setRevealing("all");
+    try {
+      const response = await fetch(`/api/applications/${application.uuid}/envs/reveal?all=1`);
+      const body = (await response.json()) as { values?: { uuid?: string; key: string; value: string }[] } & ApiMessage;
+      if (!response.ok || !Array.isArray(body.values)) throw new Error(body.message ?? "The values could not be shown.");
+      const byKey = new Map(body.values.map((item) => [item.key, item.value]));
+      const next: Record<string, string> = {};
+      (data ?? []).forEach((variable, index) => {
+        const value = byKey.get(variable.key);
+        if (value !== undefined) next[variable.uuid ?? `existing-${index}`] = value;
+      });
+      setRevealed((current) => ({ ...current, ...next }));
+      setVisibleValues((current) => new Set([...current, ...Object.keys(next)]));
+      if (isDeveloperMode) {
+        setDeveloperText((text) => text.split(/\r?\n/).map((line) => {
+          const match = line.match(/^(\s*(?:export\s+)?)([A-Za-z_][A-Za-z0-9_]*)(\s*=\s*)(.*)$/);
+          if (!match || match[4].trim() !== ENV_MASK || !byKey.has(match[2])) return line;
+          return `${match[1]}${match[2]}${match[3]}${serializeEnvironmentValue(byKey.get(match[2]) as string)}`;
+        }).join("\n"));
+      }
+    } catch (revealError) {
+      onNotice(revealError instanceof Error ? revealError.message : "The values could not be shown.");
+    } finally {
+      setRevealing(null);
+    }
+  };
+
+  const hasHiddenValues = variables.some((variable) => variable.value === ENV_MASK)
+    || (isDeveloperMode && developerText.includes(ENV_MASK));
+
   const toggleVisible = (key: string) => {
     setVisibleValues((current) => {
       const next = new Set(current);
@@ -275,6 +308,11 @@ export function EnvironmentDrawer({ application, onClose, onNotice }: Environmen
             <p>Changes take effect on the next deployment.</p>
           </div>
           <div className="drawer-header-actions">
+            {hasHiddenValues ? (
+              <button className="developer-mode-button" onClick={revealAll} disabled={revealing !== null || isLoading || Boolean(error)}>
+                <Eye size={14} /> <span>{revealing === "all" ? "Revealing…" : "Reveal all"}</span>
+              </button>
+            ) : null}
             <button
               className={`developer-mode-button ${isDeveloperMode ? "active" : ""}`}
               onClick={toggleDeveloperMode}

@@ -86,7 +86,7 @@ Client users created before team roles existed became team admins on the first b
 
 ### Hidden env values
 
-The env drawer never receives values up front: `GET .../envs` returns each value as `••••••••` with `hasValue`. Clicking the eye calls `GET .../envs/reveal?key=NAME`, which returns that one value and logs `env.value_revealed` with the key name, so the activity log shows exactly which variable someone looked at. On save, any value still holding the mask (or sent with `unchanged: true`) keeps its current value from Coolify; the mask itself is never written, and a mask on a key with no saved value is rejected. Developer mode shows hidden lines as the mask and keeps them unless edited.
+The env drawer never receives values up front: `GET .../envs` returns each value as `••••••••` with `hasValue`. Clicking the eye calls `GET .../envs/reveal?key=NAME`, which returns that one value and logs `env.value_revealed` with the key name; "Reveal all" calls `?all=1` and logs one `env.values_revealed_all` row listing every key name, so the activity log shows exactly which variable someone looked at. On save, any value still holding the mask (or sent with `unchanged: true`) keeps its current value from Coolify; the mask itself is never written, and a mask on a key with no saved value is rejected. Developer mode shows hidden lines as the mask and keeps them unless edited.
 
 Codeva staff can still see values directly in Coolify; the Console can't log that.
 
