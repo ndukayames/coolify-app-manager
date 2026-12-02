@@ -12,28 +12,30 @@
     "upload": "opennextjs-cloudflare build && opennextjs-cloudflare upload",
     "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
     "user:password": "node --env-file-if-exists=.env --import tsx scripts/user-password.ts",
-    "admin:add": "node --env-file-if-exists=.env --import tsx scripts/admin-add.ts"
+    "admin:add": "node --env-file-if-exists=.env --import tsx scripts/admin-add.ts",
+    "build:scripts": "esbuild scripts/user-password.ts scripts/admin-add.ts --bundle --platform=node --format=cjs --target=node22 --outdir=dist-scripts --out-extension:.js=.cjs --alias:@=./src --external:better-sqlite3"
   },
   "dependencies": {
     "@opennextjs/cloudflare": "^1.20.1",
     "better-auth": "^1.7.7",
     "better-sqlite3": "^13.0.3",
-    "lucide-react": "latest",
-    "next": "16.4.3",
-    "react": "latest",
-    "react-dom": "latest",
-    "swr": "latest"
+    "lucide-react": "1.24.0",
+    "next": "16.4.6",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
+    "swr": "2.4.2"
   },
   "devDependencies": {
-    "@eslint/eslintrc": "latest",
+    "@eslint/eslintrc": "3.3.6",
     "@types/better-sqlite3": "^9.6.0",
-    "@types/node": "latest",
-    "@types/react": "latest",
-    "@types/react-dom": "latest",
-    "eslint": "latest",
-    "eslint-config-next": "latest",
+    "@types/node": "26.1.1",
+    "@types/react": "19.2.17",
+    "@types/react-dom": "19.2.3",
+    "esbuild": "0.28.2",
+    "eslint": "9.39.5",
+    "eslint-config-next": "16.4.6",
     "tsx": "^4.23.15",
-    "typescript": "latest",
+    "typescript": "6.0.3",
     "wrangler": "^4.110.0"
   },
   "engines": {

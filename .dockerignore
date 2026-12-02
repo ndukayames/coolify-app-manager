@@ -1,0 +1,17 @@
+# Keep the build context to source only: no local env files, databases, builds or VCS data.
+.git
+node_modules
+.next
+.open-next
+.wrangler
+dist-scripts
+data
+*.db
+*.db-*
+.env
+.env.*
+!.env.example
+.dev.vars*
+*.log
+.DS_Store
+tsconfig.tsbuildinfo
