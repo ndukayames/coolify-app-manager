@@ -52,3 +52,10 @@ export const invalidateOverview = (tenantId: string): void => {
   const entry = entries.get(`${tenantId}:deployments`);
   if (entry) entry.at = 0;
 };
+
+// App name from the cached app list, if the tenant has loaded it recently. For labelling audit
+// events without an extra Coolify call; null when not cached.
+export const cachedAppName = (tenantId: string, uuid: string): string | null => {
+  const value = entries.get(`${tenantId}:apps`)?.value as { applications?: { uuid: string; name: string }[] } | undefined;
+  return value?.applications?.find((application) => application.uuid === uuid)?.name ?? null;
+};

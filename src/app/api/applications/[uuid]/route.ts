@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { toAppDetails, toCoolifyChanges, ValidationError } from "@/lib/app-details";
 import { apiErrorResponse, privateJson } from "@/lib/api-response";
+import { recordAudit } from "@/lib/audit";
 import { requireTenantSession } from "@/lib/auth";
 import { updateApplication } from "@/lib/coolify";
+import { cachedAppName } from "@/lib/overview-cache";
 import { requireOwnedApp } from "@/lib/ownership";
 
 type RouteContext = { params: Promise<{ uuid: string }> };
@@ -28,6 +30,9 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
     const { uuid } = await context.params;
     const changes = toCoolifyChanges(await request.json().catch(() => null));
     await updateApplication(session.tenant.coolifyToken, uuid, changes);
+    await recordAudit(session, "app.settings_updated", { type: "app", id: uuid, name: cachedAppName(session.tenant.id, uuid) }, {
+      fields: Object.keys(changes).sort(),
+    });
     return privateJson({ message: "Settings saved. Redeploy to apply build and runtime changes." });
   } catch (error) {
     if (error instanceof ValidationError) return privateJson({ message: error.message }, { status: 400 });

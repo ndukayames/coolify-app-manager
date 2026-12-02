@@ -158,6 +158,11 @@ export const requireOwnedDatabase = (session: TenantSession, id: string): Tenant
 };
 
 // Admin-only helpers. Callers have already checked requireAdminSession.
+export const getDatabase = (id: string): TenantDatabase | null => {
+  const row = db.prepare(`SELECT ${columns} FROM tenant_database WHERE id = ?`).get(id) as Row | undefined;
+  return row ? fromRow(row) : null;
+};
+
 
 export const updateDatabase = (
   id: string,

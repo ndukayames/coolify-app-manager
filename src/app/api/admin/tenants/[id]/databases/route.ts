@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { badRequest, optionalPositive, readJson } from "@/lib/admin-api";
 import { privateJson } from "@/lib/api-response";
+import { recordAudit } from "@/lib/audit";
 import { requireAdminSession } from "@/lib/auth";
 import { addDatabase } from "@/lib/databases";
 import { getTenant } from "@/lib/tenants";
@@ -42,6 +43,7 @@ export async function POST(request: Request, context: RouteContext): Promise<Res
       memoryMbAllocation: optionalPositive(body.memoryMb, "Memory", true),
       storageGbAllocation: optionalPositive(body.storageGb, "Storage", true),
     });
+    await recordAudit(session, "admin.database_created", { type: "database", id, name: body.name ?? null }, null, { tenantId: tenant.id });
     return privateJson({ id, message: "Database registered." });
   } catch (error) {
     const message = error instanceof Error ? error.message : "The database could not be registered.";

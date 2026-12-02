@@ -3,4 +3,7 @@ export async function register() {
 
   const { migrate } = await import("@/lib/migrate");
   await migrate();
+
+  const { startAuditExport } = await import("@/lib/audit-export");
+  startAuditExport();
 }

@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { apiErrorResponse, privateJson } from "@/lib/api-response";
+import { recordAudit } from "@/lib/audit";
 import { requireTenantSession } from "@/lib/auth";
 import { getRollbackImages, rollbackApplication } from "@/lib/coolify";
-import { invalidateOverview } from "@/lib/overview-cache";
+import { cachedAppName, invalidateOverview } from "@/lib/overview-cache";
 
 type RouteContext = { params: Promise<{ uuid: string }> };
 
@@ -33,6 +34,7 @@ export async function POST(request: Request, context: RouteContext): Promise<Res
 
     const { deployment_uuid: deploymentUuid } = await rollbackApplication(session.tenant.coolifyToken, uuid, image.tag);
     invalidateOverview(session.tenant.id);
+    await recordAudit(session, "app.rolled_back", { type: "app", id: uuid, name: cachedAppName(session.tenant.id, uuid) }, { commit: image.tag, deploymentUuid });
     return privateJson({ message: `Rollback to ${image.tag.slice(0, 7)} queued.`, deploymentUuid });
   } catch (error) {
     return apiErrorResponse(error);

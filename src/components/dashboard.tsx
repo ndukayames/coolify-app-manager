@@ -12,6 +12,7 @@ import {
   FileText as fileText,
   Gauge as gauge,
   GitBranch as gitBranch,
+  History as history,
   KeyRound as keyRound,
   LogOut as logOut,
   Play as play,
@@ -22,6 +23,7 @@ import {
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import useSWR from "swr";
+import { ActivityView } from "@/components/activity-view";
 import { AppView } from "@/components/app-view";
 import { DatabaseList, DatabaseView } from "@/components/database-view";
 import { DeploymentLogDrawer } from "@/components/deployment-log-drawer";
@@ -30,7 +32,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { UsageView } from "@/components/usage-view";
 import type { ApiMessage, Application, DatabaseListItem, Deployment, OverviewData, Project } from "@/lib/types";
 
-type View = "overview" | "applications" | "deployments" | "databases" | "usage";
+type View = "overview" | "applications" | "deployments" | "databases" | "usage" | "activity";
 
 const emptyApplications: Application[] = [];
 const emptyDeployments: Deployment[] = [];
@@ -64,6 +66,7 @@ const navItems: { id: View; label: string; icon: typeof appWindow }[] = [
   { id: "deployments", label: "Deployments", icon: activity },
   { id: "databases", label: "Databases", icon: databaseIcon },
   { id: "usage", label: "Usage", icon: gauge },
+  { id: "activity", label: "Activity", icon: history },
 ];
 
 type ApplicationListProps = {
@@ -342,7 +345,7 @@ export function Dashboard() {
     ? [openAppProject?.name ?? "Applications", openAppEnvironment?.name ?? "", openApplication.name].filter(Boolean)
     : environmentProject && environment
       ? [environmentProject.name, environment.name]
-      : [{ overview: "Overview", applications: "Applications", deployments: "Deployments", databases: "Databases", usage: "Usage" }[activeView]];
+      : [{ overview: "Overview", applications: "Applications", deployments: "Deployments", databases: "Databases", usage: "Usage", activity: "Activity" }[activeView]];
 
   const signOut = async () => {
     await fetch("/api/auth/sign-out", {
@@ -445,14 +448,14 @@ export function Dashboard() {
         </section>
 
         {/* App data comes from Coolify; the Databases pages use Grafana and render regardless. */}
-        {error && !openDatabaseId && activeView !== "databases" ? (
+        {error && !openDatabaseId && activeView !== "databases" && activeView !== "activity" ? (
           <section className="page-error">
             <div><strong>Service unavailable</strong><span>{error.message}</span></div>
             <button className="secondary-button" onClick={() => mutate()}>Try again</button>
           </section>
         ) : null}
 
-        {isLoading && !openDatabaseId && activeView !== "databases" ? <DashboardSkeleton /> : null}
+        {isLoading && !openDatabaseId && activeView !== "databases" && activeView !== "activity" ? <DashboardSkeleton /> : null}
 
         {!isLoading && !error && !openDatabaseId && !openApplication && !selectedEnvironment && activeView === "overview" ? (
           <div className="overview-layout">
@@ -604,6 +607,10 @@ export function Dashboard() {
 
         {!isLoading && !error && !openDatabaseId && !openApplication && !selectedEnvironment && activeView === "usage" ? (
           <UsageView onOpenApp={(uuid) => setOpenAppUuid(uuid)} />
+        ) : null}
+
+        {!openDatabaseId && !openApplication && !selectedEnvironment && activeView === "activity" ? (
+          <ActivityView endpoint="/api/audit" apps={applications.map(({ uuid, name }) => ({ uuid, name }))} />
         ) : null}
       </main>
       </div>

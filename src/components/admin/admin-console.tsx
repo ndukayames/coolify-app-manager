@@ -5,12 +5,14 @@ import {
   Building2 as building,
   Check as check,
   Copy as copy,
+  History as history,
   LogOut as logOut,
   Plus as plus,
   ShieldCheck as shield,
 } from "lucide-react";
 import { useState } from "react";
 import useSWR from "swr";
+import { ActivityView } from "@/components/activity-view";
 
 // Codeva staff console. Separate from the client dashboard: its own route (/admin), layout and
 // APIs (/api/admin/*, admin-only). Tokens are write-only here; the API never returns them.
@@ -98,8 +100,9 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 export function AdminConsole({ adminEmail }: { adminEmail: string }) {
   const Building = building;
   const Shield = shield;
+  const History = history;
   const SignOut = logOut;
-  const [view, setView] = useState<"clients" | "admins">("clients");
+  const [view, setView] = useState<"clients" | "admins" | "activity">("clients");
   const [tenantId, setTenantId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -122,6 +125,9 @@ export function AdminConsole({ adminEmail }: { adminEmail: string }) {
           <button className={view === "admins" ? "active" : ""} onClick={() => { setView("admins"); setTenantId(null); }}>
             <Shield size={15} /> Admins
           </button>
+          <button className={view === "activity" ? "active" : ""} onClick={() => { setView("activity"); setTenantId(null); }}>
+            <History size={15} /> Activity
+          </button>
         </nav>
         <div className="sidebar-section" />
         <div className="sidebar-footer admin-footer">
@@ -136,6 +142,7 @@ export function AdminConsole({ adminEmail }: { adminEmail: string }) {
             <ClientView id={tenantId} onBack={() => setTenantId(null)} onNotice={setNotice} />
           ) : null}
           {view === "admins" ? <AdminsView onNotice={setNotice} /> : null}
+          {view === "activity" ? <AdminActivity /> : null}
         </main>
       </div>
       {notice ? (
@@ -145,6 +152,30 @@ export function AdminConsole({ adminEmail }: { adminEmail: string }) {
         </div>
       ) : null}
     </div>
+  );
+}
+
+// Every client's activity plus Codeva staff actions; narrow to one client with the filter.
+function AdminActivity() {
+  const { data } = useSWR<{ tenants: TenantOverview[] }>("/api/admin/tenants", fetcher);
+  const [tenant, setTenant] = useState("all");
+  const tenants = data?.tenants ?? [];
+  const tenantNames = new Map(tenants.map((item) => [item.id, item.name]));
+  const endpoint = tenant === "all" ? "/api/admin/audit" : `/api/admin/audit?tenantId=${encodeURIComponent(tenant)}`;
+  return (
+    <>
+      <section className="page-heading">
+        <div><h1>Activity</h1></div>
+        <label className="project-filter">
+          <span>Client</span>
+          <select value={tenant} onChange={(event) => setTenant(event.target.value)} aria-label="Filter activity by client">
+            <option value="all">All clients</option>
+            {tenants.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
+          </select>
+        </label>
+      </section>
+      <ActivityView key={endpoint} endpoint={endpoint} tenantNames={tenantNames} />
+    </>
   );
 }
 

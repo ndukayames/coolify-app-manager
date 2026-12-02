@@ -76,3 +76,43 @@ db.exec(`
     UNIQUE (server, exporter_instance)
   )
 `);
+
+// Who did what, for clients and admins. Rows are only ever inserted (lib/audit.ts) and deleted by
+// the one-year retention below; nothing updates them. Times are ISO-8601 UTC with milliseconds.
+// Never store env values, passwords, tokens or MFA secrets here: recordAudit drops such keys.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS audit_event (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT NOT NULL UNIQUE,
+    at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    tenant_id TEXT,
+    user_id TEXT,
+    user_email TEXT,
+    role TEXT,
+    action TEXT NOT NULL,
+    target_type TEXT,
+    target_id TEXT,
+    target_name TEXT,
+    detail TEXT,
+    ip TEXT,
+    user_agent TEXT
+  );
+  CREATE INDEX IF NOT EXISTS audit_event_tenant_at ON audit_event (tenant_id, at);
+  CREATE INDEX IF NOT EXISTS audit_event_user_at ON audit_event (user_id, at);
+  CREATE INDEX IF NOT EXISTS audit_event_at ON audit_event (at);
+`);
+
+// One row per UTC day copied to R2 (lib/audit-export.ts), so a day is never written twice and
+// missed days are caught up.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS audit_export (
+    day TEXT PRIMARY KEY,
+    exported_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    rows INTEGER NOT NULL,
+    sha256 TEXT NOT NULL
+  )
+`);
+
+if (!isBuild) {
+  db.prepare("DELETE FROM audit_event WHERE at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-365 days')").run();
+}

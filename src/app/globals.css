@@ -2996,3 +2996,56 @@ button.usage-row:hover {
 .settings-footnote {
   margin-top: 16px;
 }
+
+/* Activity (audit log) */
+.usage-row.activity-row {
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.6fr);
+  align-items: start;
+}
+
+.usage-row.activity-row.with-client {
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.2fr) minmax(0, 0.8fr) minmax(0, 1fr) minmax(0, 1.6fr);
+}
+
+.activity-row > span,
+.activity-row > time {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.activity-target small {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-faint);
+  font-size: 12px;
+}
+
+.activity-failed {
+  color: var(--red);
+}
+
+.activity-note {
+  margin: 16px 20px;
+}
+
+.activity-more {
+  display: flex;
+  justify-content: center;
+  padding: 16px;
+}
+
+@media (max-width: 760px) {
+  .usage-row.activity-row,
+  .usage-row.activity-row.with-client {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .usage-row.activity-row > span,
+  .usage-row.activity-row > time {
+    display: block;
+  }
+
+  .usage-row.activity-row.usage-head {
+    display: none;
+  }
+}

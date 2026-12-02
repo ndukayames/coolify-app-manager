@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { badRequest, readJson } from "@/lib/admin-api";
 import { privateJson } from "@/lib/api-response";
+import { recordAudit } from "@/lib/audit";
 import { requireAdminSession } from "@/lib/auth";
 import { createUser, listUsers, UserError } from "@/lib/users";
 
@@ -15,7 +16,8 @@ export async function POST(request: Request): Promise<Response> {
   if (session instanceof NextResponse) return session;
   const body = await readJson<{ email: string; name: string }>(request);
   try {
-    const { password } = await createUser({ email: body.email ?? "", name: body.name, role: "admin", tenantId: null });
+    const { id, password } = await createUser({ email: body.email ?? "", name: body.name, role: "admin", tenantId: null });
+    await recordAudit(session, "admin.admin_created", { type: "user", id, name: (body.email ?? "").trim().toLowerCase() });
     return privateJson({ message: "Admin created.", password });
   } catch (error) {
     return badRequest(error instanceof UserError ? error.message : "The admin could not be created.");
