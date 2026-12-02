@@ -20,3 +20,4 @@ data/
 
 # TypeScript incremental build cache (breaks Nixpacks builds if committed)
 tsconfig.tsbuildinfo
+dist-scripts

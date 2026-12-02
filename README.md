@@ -50,6 +50,28 @@ The Coolify token and dashboard key remain on the server and are never sent to t
 
 Every Coolify API route verifies the session independently. For a public deployment, use HTTPS and consider adding rate limiting at the reverse proxy or hosting layer.
 
+## Production image
+
+Built from `Dockerfile` (Next standalone output, multi-stage). The final image has no compilers, package managers, curl or wget, and no build args or secrets; env vars are given only to the running container. App files are owned by root and the app runs as uid 1001, so it cannot change its own code.
+
+Run the container with:
+
+```
+--read-only
+--tmpfs /tmp:rw,noexec,nosuid,size=64m
+--tmpfs /app/.next/cache:rw,noexec,nosuid,size=128m,uid=1001,gid=1001
+--cap-drop ALL --security-opt no-new-privileges:true --pids-limit 256 --init
+```
+
+and a volume at `/app/data` owned by uid 1001 (`DATABASE_PATH=/app/data/app.db`). Only `/app/data`, `/tmp` and the Next cache are writable; nothing in `/tmp` can be executed. `docker cp` cannot read tmpfs, so backups stage their copy in `/app/data`.
+
+Admin scripts in the image (Node only, no npm):
+
+```
+docker exec -it <container> node scripts/admin-add.cjs --email you@codeva.test
+docker exec -it <container> node scripts/user-password.cjs --email dev@client.com
+```
+
 ## Security
 
 ### Audit log
