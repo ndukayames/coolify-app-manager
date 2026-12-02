@@ -3049,3 +3049,74 @@ button.usage-row:hover {
     display: none;
   }
 }
+
+/* Team (members and access) */
+.usage-row.team-row {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr) minmax(0, 1.4fr) minmax(0, 1.6fr);
+}
+
+.team-row .admin-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.team-access {
+  color: var(--ink-soft);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.team-form {
+  display: grid;
+  gap: 16px;
+  padding: 16px 20px 20px;
+}
+
+.team-form h3 {
+  margin: 0;
+}
+
+.access-picker {
+  display: grid;
+  gap: 8px;
+}
+
+.access-picker .muted-note {
+  margin: 0;
+}
+
+.usage-row.access-row {
+  grid-template-columns: minmax(0, 1fr) 160px;
+  padding: 8px 12px;
+}
+
+.access-badge {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink-faint);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.plain-fieldset {
+  display: contents;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+@media (max-width: 760px) {
+  .usage-row.team-row {
+    grid-template-columns: 1fr;
+  }
+
+  .usage-row.team-row > span {
+    display: block;
+  }
+
+  .usage-row.team-row.usage-head {
+    display: none;
+  }
+}

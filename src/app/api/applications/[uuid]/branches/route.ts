@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { privateJson } from "@/lib/api-response";
+import { requireAccess } from "@/lib/access";
 import { requireTenantSession } from "@/lib/auth";
 import { getRepositoryBranches } from "@/lib/coolify";
 import { requireOwnedApp } from "@/lib/ownership";
@@ -9,6 +10,8 @@ type RouteContext = { params: Promise<{ uuid: string }> };
 export async function GET(_request: Request, context: RouteContext): Promise<Response> {
   const session = await requireTenantSession();
   if (session instanceof NextResponse) return session;
+  const denied = requireAccess(session, "app", (await context.params).uuid, "view");
+  if (denied) return denied;
 
   const app = await requireOwnedApp(session, (await context.params).uuid).catch(() => null);
   if (!app || app instanceof NextResponse) return privateJson({ branches: [] });

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { apiErrorResponse, privateJson } from "@/lib/api-response";
 import { recordAudit } from "@/lib/audit";
+import { requireAccess } from "@/lib/access";
 import { requireTenantSession } from "@/lib/auth";
 import { CoolifyApiError, deployApplication, getEnvironmentVariables, updateEnvironmentVariables } from "@/lib/coolify";
 import { diffEnv, mergeEnv } from "@/lib/env-diff";
@@ -41,6 +42,8 @@ const appTarget = (tenantId: string, uuid: string) => ({ type: "app", id: uuid, 
 export async function GET(_request: Request, context: RouteContext): Promise<Response> {
   const session = await requireTenantSession();
   if (session instanceof NextResponse) return session;
+  const denied = requireAccess(session, "app", (await context.params).uuid, "manage");
+  if (denied) return denied;
 
   try {
     const { uuid } = await context.params;
@@ -55,6 +58,8 @@ export async function GET(_request: Request, context: RouteContext): Promise<Res
 export async function PATCH(request: Request, context: RouteContext): Promise<Response> {
   const session = await requireTenantSession();
   if (session instanceof NextResponse) return session;
+  const denied = requireAccess(session, "app", (await context.params).uuid, "manage");
+  if (denied) return denied;
 
   try {
     const { variables, redeploy } = (await request.json()) as {

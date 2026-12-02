@@ -3,8 +3,6 @@
 import {
   ArrowLeft as arrowLeft,
   Building2 as building,
-  Check as check,
-  Copy as copy,
   History as history,
   LogOut as logOut,
   Plus as plus,
@@ -13,6 +11,8 @@ import {
 import { useState } from "react";
 import useSWR from "swr";
 import { ActivityView } from "@/components/activity-view";
+import { Field, SecretReveal } from "@/components/form-bits";
+import { TeamView } from "@/components/team-view";
 
 // Codeva staff console. Separate from the client dashboard: its own route (/admin), layout and
 // APIs (/api/admin/*, admin-only). Tokens are write-only here; the API never returns them.
@@ -64,38 +64,6 @@ const send = async <T = { message: string },>(url: string, method: string, paylo
   if (!response.ok) throw new Error(body.message ?? "The request failed.");
   return body;
 };
-
-// A generated password is only ever returned once; this keeps it on screen until dismissed.
-function SecretReveal({ label, secret, onDone }: { label: string; secret: string; onDone: () => void }) {
-  const Copy = copy;
-  const Check = check;
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className="secret-reveal" role="alert">
-      <div>
-        <strong>{label}</strong>
-        <span>Shown once. Send it to the user securely.</span>
-      </div>
-      <code>{secret}</code>
-      <div className="secret-actions">
-        <button className="secondary-button" onClick={async () => { await navigator.clipboard.writeText(secret); setCopied(true); }}>
-          {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? "Copied" : "Copy"}
-        </button>
-        <button className="primary-button" onClick={onDone}>Done</button>
-      </div>
-    </div>
-  );
-}
-
-function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
-  return (
-    <label className="form-field">
-      <span>{label}</span>
-      {children}
-      {hint ? <small>{hint}</small> : null}
-    </label>
-  );
-}
 
 export function AdminConsole({ adminEmail }: { adminEmail: string }) {
   const Building = building;
@@ -275,82 +243,16 @@ function ClientView({ id, onBack, onNotice }: { id: string; onBack: () => void; 
       <nav className="tab-bar">
         {(["users", "databases", "plans", "settings"] as ClientTab[]).map((item) => (
           <button className={tab === item ? "active" : ""} onClick={() => setTab(item)} key={item}>
-            {{ users: "Users", databases: "Databases", plans: "App plans", settings: "Settings" }[item]}
+            {{ users: "Team", databases: "Databases", plans: "App plans", settings: "Settings" }[item]}
           </button>
         ))}
       </nav>
       {error ? <div className="page-error"><div><strong>Client could not be loaded</strong><span>{error.message}</span></div></div> : null}
-      {data && tab === "users" ? <UsersTab tenant={data} onChanged={() => void mutate()} onNotice={onNotice} /> : null}
+      {data && tab === "users" ? <TeamView endpoint={`/api/admin/tenants/${data.id}/team`} onNotice={(message) => { onNotice(message); void mutate(); }} /> : null}
       {data && tab === "databases" ? <DatabasesTab tenant={data} onChanged={() => void mutate()} onNotice={onNotice} /> : null}
       {data && tab === "plans" ? <PlansTab tenantId={data.id} onNotice={onNotice} /> : null}
       {data && tab === "settings" ? <SettingsTab tenant={data} onChanged={() => void mutate()} onDeleted={onBack} onNotice={onNotice} /> : null}
     </section>
-  );
-}
-
-function UsersTab({ tenant, onChanged, onNotice }: { tenant: TenantDetail; onChanged: () => void; onNotice: (message: string) => void }) {
-  const [form, setForm] = useState({ email: "", name: "" });
-  const [secret, setSecret] = useState<{ label: string; value: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
-
-  const add = async () => {
-    setBusy(true);
-    setFormError(null);
-    try {
-      const result = await send<{ password: string }>(`/api/admin/tenants/${tenant.id}/users`, "POST", form);
-      setSecret({ label: `Password for ${form.email}`, value: result.password });
-      setForm({ email: "", name: "" });
-      onChanged();
-    } catch (addError) {
-      setFormError(addError instanceof Error ? addError.message : "The user could not be created.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const act = async (user: ManagedUser, action: "reset-password" | "sign-out" | "delete") => {
-    if (action === "delete" && !window.confirm(`Remove ${user.email}? They lose access immediately.`)) return;
-    if (action === "reset-password" && !window.confirm(`Reset ${user.email}'s password? They'll be signed out.`)) return;
-    try {
-      if (action === "delete") {
-        onNotice((await send(`/api/admin/users/${user.id}`, "DELETE")).message);
-      } else {
-        const result = await send<{ message: string; password?: string }>(`/api/admin/users/${user.id}`, "POST", { action });
-        if (result.password) setSecret({ label: `New password for ${user.email}`, value: result.password });
-        else onNotice(result.message);
-      }
-      onChanged();
-    } catch (actError) {
-      onNotice(actError instanceof Error ? actError.message : "That didn't work.");
-    }
-  };
-
-  return (
-    <div className="app-tab">
-      {secret ? <SecretReveal label={secret.label} secret={secret.value} onDone={() => setSecret(null)} /> : null}
-      <div className="admin-inline-form">
-        <Field label="Email"><input type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="dev@client.com" /></Field>
-        <Field label="Name (optional)"><input value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></Field>
-        <button className="primary-button" onClick={add} disabled={busy || !form.email}>{busy ? "Adding…" : "Add user"}</button>
-      </div>
-      {formError ? <p className="form-error admin-error">{formError}</p> : null}
-      <div className="usage-table db-table">
-        <div className="usage-row admin-user-row usage-head"><span>User</span><span>Signed in</span><span /></div>
-        {tenant.users.map((user) => (
-          <div className="usage-row admin-user-row" key={user.id}>
-            <span className="usage-name">{user.email}{user.name !== user.email ? <small> · {user.name}</small> : null}</span>
-            <span>{user.activeSessions ? `${user.activeSessions} session(s)` : "—"}</span>
-            <span className="admin-actions">
-              <button className="text-button" onClick={() => act(user, "reset-password")}>Reset password</button>
-              <button className="text-button" onClick={() => act(user, "sign-out")} disabled={!user.activeSessions}>Sign out</button>
-              <button className="text-button danger-text" onClick={() => act(user, "delete")}>Remove</button>
-            </span>
-          </div>
-        ))}
-        {!tenant.users.length ? <p className="muted-note admin-empty">No users yet.</p> : null}
-      </div>
-    </div>
   );
 }
 

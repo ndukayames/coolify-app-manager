@@ -38,6 +38,9 @@ export const auth = betterAuth({
       // "client": a client's developer, scoped to one tenant. "admin": Codeva staff, no tenant,
       // only ever sees /admin.
       role: { type: "string", required: false, defaultValue: "client", input: false },
+      // Inside a client: "admin" (team admin: manages members, sees everything) or "member" (sees
+      // only the apps and databases granted in lib/access.ts). Null only for Codeva admins.
+      teamRole: { type: "string", required: false, input: false },
     },
   },
   session: {
@@ -69,7 +72,9 @@ export const auth = betterAuth({
   },
 });
 
-type SessionUser = { id: string; email: string; name: string; tenantId?: string | null; role?: string | null };
+type SessionUser = { id: string; email: string; name: string; tenantId?: string | null; role?: string | null; teamRole?: string | null };
+
+export type TeamRole = "admin" | "member";
 
 const currentUser = async (): Promise<SessionUser | null> => {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -77,7 +82,7 @@ const currentUser = async (): Promise<SessionUser | null> => {
 };
 
 export type TenantSession = {
-  user: { id: string; email: string; name: string };
+  user: { id: string; email: string; name: string; teamRole: TeamRole };
   tenant: Tenant;
 };
 
@@ -90,7 +95,10 @@ export const getTenantSession = async (): Promise<TenantSession | null> => {
   const tenant = user.tenantId ? getTenant(user.tenantId) : null;
   if (!tenant) return null;
 
-  return { user: { id: user.id, email: user.email, name: user.name }, tenant };
+  // Anything but an explicit "member" is a team admin, so a missing value never hides apps
+  // from an existing user (migrate() backfills it anyway).
+  const teamRole: TeamRole = user.teamRole === "member" ? "member" : "admin";
+  return { user: { id: user.id, email: user.email, name: user.name, teamRole }, tenant };
 };
 
 export const requireTenantSession = async (): Promise<TenantSession | NextResponse> => {

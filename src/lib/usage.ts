@@ -18,9 +18,10 @@ const byApp = (vector: PromVector): Map<string, number> =>
 export const getUsageSummary = async (
   tenant: Tenant,
   apps: { uuid: string; name: string }[],
+  canSeeDatabase: (id: string) => boolean = () => true,
 ): Promise<UsageSummary> => {
   const allocations = getAllocations(tenant.id);
-  const clusters = listTenantDatabases(tenant.id);
+  const clusters = listTenantDatabases(tenant.id).filter((cluster) => canSeeDatabase(cluster.id));
 
   const selector = apps.length ? appSelector(apps.map((app) => app.uuid)) : null;
   const [cpu, memory, peakCpu, clusterSummaries] = await Promise.all([

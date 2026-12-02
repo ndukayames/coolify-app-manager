@@ -18,6 +18,7 @@ import {
   Play as play,
   RefreshCw as refreshCw,
   Search as search,
+  Users as usersIcon,
   X as x,
 } from "lucide-react";
 import Link from "next/link";
@@ -29,10 +30,11 @@ import { DatabaseList, DatabaseView } from "@/components/database-view";
 import { DeploymentLogDrawer } from "@/components/deployment-log-drawer";
 import { EnvironmentDrawer } from "@/components/environment-drawer";
 import { StatusBadge } from "@/components/status-badge";
+import { TeamView } from "@/components/team-view";
 import { UsageView } from "@/components/usage-view";
 import type { ApiMessage, Application, DatabaseListItem, Deployment, OverviewData, Project } from "@/lib/types";
 
-type View = "overview" | "applications" | "deployments" | "databases" | "usage" | "activity";
+type View = "overview" | "applications" | "deployments" | "databases" | "usage" | "activity" | "team";
 
 const emptyApplications: Application[] = [];
 const emptyDeployments: Deployment[] = [];
@@ -60,13 +62,15 @@ const formatRelativeTime = (value: string): string => {
 const getRepositoryName = (repository: string): string =>
   repository.replace(/\.git$/, "").split("/").slice(-2).join("/");
 
-const navItems: { id: View; label: string; icon: typeof appWindow }[] = [
+// teamAdminOnly items are hidden from members (their APIs answer 403 anyway).
+const navItems: { id: View; label: string; icon: typeof appWindow; teamAdminOnly?: boolean }[] = [
   { id: "overview", label: "Overview", icon: appWindow },
   { id: "applications", label: "Applications", icon: box },
   { id: "deployments", label: "Deployments", icon: activity },
   { id: "databases", label: "Databases", icon: databaseIcon },
   { id: "usage", label: "Usage", icon: gauge },
-  { id: "activity", label: "Activity", icon: history },
+  { id: "activity", label: "Activity", icon: history, teamAdminOnly: true },
+  { id: "team", label: "Team", icon: usersIcon, teamAdminOnly: true },
 ];
 
 type ApplicationListProps = {
@@ -128,21 +132,27 @@ function ApplicationList({ applications, deployingUuid, onDeploy, onEnvironment,
                 <ArrowUpRight size={15} />
               </Link>
             ) : null}
-            <button
-              className="icon-button quiet"
-              onClick={() => onEnvironment(application)}
-              aria-label={`Edit ${application.name} environment`}
-            >
-              <Key size={15} />
-            </button>
-            <button
-              className="deploy-button"
-              onClick={() => onDeploy(application)}
-              disabled={deployingUuid === application.uuid}
-            >
-              {deployingUuid === application.uuid ? <span className="button-spinner" /> : <Play size={14} />}
-              {deployingUuid === application.uuid ? "Starting" : "Deploy"}
-            </button>
+            {application.access === "view" ? (
+              <span className="access-badge" title="Ask a team admin for manage access to deploy or edit env vars.">View only</span>
+            ) : (
+              <>
+                <button
+                  className="icon-button quiet"
+                  onClick={() => onEnvironment(application)}
+                  aria-label={`Edit ${application.name} environment`}
+                >
+                  <Key size={15} />
+                </button>
+                <button
+                  className="deploy-button"
+                  onClick={() => onDeploy(application)}
+                  disabled={deployingUuid === application.uuid}
+                >
+                  {deployingUuid === application.uuid ? <span className="button-spinner" /> : <Play size={14} />}
+                  {deployingUuid === application.uuid ? "Starting" : "Deploy"}
+                </button>
+              </>
+            )}
           </div>
         </article>
       ))}
@@ -345,7 +355,7 @@ export function Dashboard() {
     ? [openAppProject?.name ?? "Applications", openAppEnvironment?.name ?? "", openApplication.name].filter(Boolean)
     : environmentProject && environment
       ? [environmentProject.name, environment.name]
-      : [{ overview: "Overview", applications: "Applications", deployments: "Deployments", databases: "Databases", usage: "Usage", activity: "Activity" }[activeView]];
+      : [{ overview: "Overview", applications: "Applications", deployments: "Deployments", databases: "Databases", usage: "Usage", activity: "Activity", team: "Team" }[activeView]];
 
   const signOut = async () => {
     await fetch("/api/auth/sign-out", {
@@ -370,7 +380,7 @@ export function Dashboard() {
           <div><strong>Codeva Console</strong><small>{data?.instanceName ?? "Managed infrastructure"}</small></div>
         </div>
         <nav className="sidebar-nav">
-          {navItems.map((item) => {
+          {navItems.filter((item) => !item.teamAdminOnly || data?.teamRole === "admin").map((item) => {
             const Icon = item.icon;
             const active = !openApplication && !selectedEnvironment && !openDatabaseId && activeView === item.id;
             return (
@@ -448,14 +458,14 @@ export function Dashboard() {
         </section>
 
         {/* App data comes from Coolify; the Databases pages use Grafana and render regardless. */}
-        {error && !openDatabaseId && activeView !== "databases" && activeView !== "activity" ? (
+        {error && !openDatabaseId && activeView !== "databases" && activeView !== "activity" && activeView !== "team" ? (
           <section className="page-error">
             <div><strong>Service unavailable</strong><span>{error.message}</span></div>
             <button className="secondary-button" onClick={() => mutate()}>Try again</button>
           </section>
         ) : null}
 
-        {isLoading && !openDatabaseId && activeView !== "databases" && activeView !== "activity" ? <DashboardSkeleton /> : null}
+        {isLoading && !openDatabaseId && activeView !== "databases" && activeView !== "activity" && activeView !== "team" ? <DashboardSkeleton /> : null}
 
         {!isLoading && !error && !openDatabaseId && !openApplication && !selectedEnvironment && activeView === "overview" ? (
           <div className="overview-layout">
@@ -611,6 +621,10 @@ export function Dashboard() {
 
         {!openDatabaseId && !openApplication && !selectedEnvironment && activeView === "activity" ? (
           <ActivityView endpoint="/api/audit" apps={applications.map(({ uuid, name }) => ({ uuid, name }))} />
+        ) : null}
+
+        {!openDatabaseId && !openApplication && !selectedEnvironment && activeView === "team" ? (
+          <TeamView endpoint="/api/team" onNotice={setNotice} />
         ) : null}
       </main>
       </div>
