@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import useSWR from "swr";
+import { ENV_MASK } from "@/lib/env-mask";
 import type { ApiMessage, Application, EnvironmentVariable } from "@/lib/types";
 
 const fetcher = async <T,>(url: string): Promise<T> => {
@@ -32,6 +33,7 @@ const createEmptyVariable = (): EnvironmentVariable => ({
 });
 
 const serializeEnvironmentValue = (value: string): string => {
+  if (value === ENV_MASK) return value;
   if (value && /^[a-zA-Z0-9_./:@-]+$/.test(value)) return value;
   return JSON.stringify(value);
 };
@@ -76,6 +78,11 @@ const parseEnvironmentVariables = (
     } else if (rawValue.startsWith("'")) {
       if (!rawValue.endsWith("'")) throw new Error(`Line ${index + 1} has an invalid quoted value.`);
       value = rawValue.slice(1, -1);
+    }
+
+    // A line still holding the mask keeps the current value; the server fills it in.
+    if (value === ENV_MASK && !currentByKey.get(key)?.hasValue) {
+      throw new Error(`Line ${index + 1}: ${key} has no saved value to keep. Enter a value.`);
     }
 
     return [{ ...(currentByKey.get(key) ?? createEmptyVariable()), key, value }];
@@ -127,6 +134,9 @@ export function EnvironmentDrawer({ application, onClose, onNotice }: Environmen
   const [patches, setPatches] = useState<Record<string, Partial<EnvironmentVariable>>>({});
   const [newVariables, setNewVariables] = useState<EnvironmentVariable[]>([]);
   const [visibleValues, setVisibleValues] = useState<Set<string>>(() => new Set());
+  // Real values fetched one at a time from envs/reveal (each fetch is audited), by variable uuid.
+  const [revealed, setRevealed] = useState<Record<string, string>>({});
+  const [revealing, setRevealing] = useState<string | null>(null);
   const [isDeveloperMode, setIsDeveloperMode] = useState<boolean>(false);
   const [developerText, setDeveloperText] = useState<string>("");
   const [developerError, setDeveloperError] = useState<string | null>(null);
@@ -134,12 +144,13 @@ export function EnvironmentDrawer({ application, onClose, onNotice }: Environmen
   const developerHighlightRef = useRef<HTMLPreElement>(null);
 
   const variables = useMemo<EnvironmentVariable[]>(() => {
-    const existing = (data ?? []).map((variable, index) => ({
-      ...variable,
-      ...patches[variable.uuid ?? `existing-${index}`],
-    }));
+    const existing = (data ?? []).map((variable, index) => {
+      const id = variable.uuid ?? `existing-${index}`;
+      const fromServer = revealed[id] === undefined ? variable : { ...variable, value: revealed[id] };
+      return { ...fromServer, ...patches[id] };
+    });
     return [...existing, ...newVariables];
-  }, [data, newVariables, patches]);
+  }, [data, newVariables, patches, revealed]);
 
   const filteredVariables = useMemo<EnvironmentVariable[]>(() => {
     const normalizedQuery = query.trim().toLowerCase();
@@ -165,6 +176,27 @@ export function EnvironmentDrawer({ application, onClose, onNotice }: Environmen
 
     const newIndex = index - (data?.length ?? 0);
     setNewVariables((current) => current.filter((_, itemIndex) => itemIndex !== newIndex));
+  };
+
+  // Typing into a masked field starts a new value instead of editing the mask characters.
+  const editValue = (variable: EnvironmentVariable, index: number, input: string) => {
+    const value = variable.value === ENV_MASK ? input.replaceAll("•", "") : input;
+    patchVariable(variable, index, { value });
+  };
+
+  const revealValue = async (variable: EnvironmentVariable, identifier: string) => {
+    setRevealing(identifier);
+    try {
+      const response = await fetch(`/api/applications/${application.uuid}/envs/reveal?key=${encodeURIComponent(variable.key)}`);
+      const body = (await response.json()) as { value?: string } & ApiMessage;
+      if (!response.ok || typeof body.value !== "string") throw new Error(body.message ?? "The value could not be shown.");
+      setRevealed((current) => ({ ...current, [identifier]: body.value as string }));
+      setVisibleValues((current) => new Set(current).add(identifier));
+    } catch (revealError) {
+      onNotice(revealError instanceof Error ? revealError.message : "The value could not be shown.");
+    } finally {
+      setRevealing(null);
+    }
   };
 
   const toggleVisible = (key: string) => {
@@ -212,8 +244,11 @@ export function EnvironmentDrawer({ application, onClose, onNotice }: Environmen
       });
       const body = (await response.json()) as ApiMessage;
       if (!response.ok) throw new Error(body.message);
-      await mutate(variablesToSave, { revalidate: false });
+      // Clear the cached list without refetching: a refetch would log another "viewed" event,
+      // and the drawer closes anyway. The next open loads fresh masked values.
+      await mutate(undefined, { revalidate: false });
       setPatches({});
+      setRevealed({});
       setNewVariables([]);
       onNotice(body.message);
       onClose();
@@ -257,7 +292,7 @@ export function EnvironmentDrawer({ application, onClose, onNotice }: Environmen
         {isDeveloperMode ? (
           <div className="developer-banner">
             <Eye size={15} />
-            <span>Edit one <code>KEY=value</code> pair per line. All values are visible.</span>
+            <span>Edit one <code>KEY=value</code> pair per line. Lines left as <code>{ENV_MASK}</code> keep their saved value.</span>
           </div>
         ) : null}
 
@@ -322,7 +357,8 @@ export function EnvironmentDrawer({ application, onClose, onNotice }: Environmen
               {filteredVariables.map((variable) => {
                 const originalIndex = variables.indexOf(variable);
                 const identifier = variable.uuid ?? `new-${originalIndex}`;
-                const isVisible = visibleValues.has(identifier);
+                const isMasked = variable.value === ENV_MASK;
+                const isVisible = visibleValues.has(identifier) && !isMasked;
 
                 return (
                   <article className="env-item" key={identifier}>
@@ -342,11 +378,16 @@ export function EnvironmentDrawer({ application, onClose, onNotice }: Environmen
                           <input
                             type={isVisible ? "text" : "password"}
                             value={variable.value}
-                            onChange={(event) => patchVariable(variable, originalIndex, { value: event.target.value })}
+                            onChange={(event) => editValue(variable, originalIndex, event.target.value)}
                             placeholder="Enter a value"
                             spellCheck={false}
                           />
-                          <button type="button" onClick={() => toggleVisible(identifier)} aria-label={isVisible ? "Hide value" : "Show value"}>
+                          <button
+                            type="button"
+                            onClick={() => (isMasked ? revealValue(variable, identifier) : toggleVisible(identifier))}
+                            disabled={revealing === identifier}
+                            aria-label={isVisible ? "Hide value" : "Show value"}
+                          >
                             {isVisible ? <EyeOff size={16} /> : <Eye size={16} />}
                           </button>
                         </div>

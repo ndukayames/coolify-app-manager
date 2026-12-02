@@ -5,6 +5,7 @@ import { requireAccess } from "@/lib/access";
 import { requireTenantSession } from "@/lib/auth";
 import { CoolifyApiError, deployApplication, getEnvironmentVariables, updateEnvironmentVariables } from "@/lib/coolify";
 import { diffEnv, mergeEnv } from "@/lib/env-diff";
+import { maskVariables, unmaskVariables } from "@/lib/env-mask";
 import { cachedAppName, invalidateOverview } from "@/lib/overview-cache";
 import type { EnvironmentVariable } from "@/lib/types";
 
@@ -30,6 +31,7 @@ const findInvalidVariable = (variables: unknown[]): string | null => {
     if (variable.value !== undefined && variable.value !== null && typeof variable.value !== "string") {
       return `${key} must have a text value.`;
     }
+    if (variable.unchanged !== undefined && typeof variable.unchanged !== "boolean") return `${key} has an invalid setting.`;
     for (const field of BOOLEAN_FIELDS) {
       if (variable[field] !== undefined && typeof variable[field] !== "boolean") return `${key} has an invalid setting.`;
     }
@@ -49,7 +51,8 @@ export async function GET(_request: Request, context: RouteContext): Promise<Res
     const { uuid } = await context.params;
     const variables = await getEnvironmentVariables(session.tenant.coolifyToken, uuid);
     await recordAudit(session, "env.viewed", appTarget(session.tenant.id, uuid));
-    return privateJson(variables);
+    // Values stay on the server; the drawer reveals them one at a time (envs/reveal, audited).
+    return privateJson(maskVariables(variables));
   } catch (error) {
     return apiErrorResponse(error);
   }
@@ -78,8 +81,14 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
     const target = appTarget(session.tenant.id, uuid);
     // Read first so the audit event can name the keys that changed (names only, never values).
     const before = await getEnvironmentVariables(session.tenant.coolifyToken, uuid);
+    let resolved: EnvironmentVariable[];
     try {
-      await updateEnvironmentVariables(session.tenant.coolifyToken, uuid, variables);
+      resolved = unmaskVariables(variables, before);
+    } catch (maskError) {
+      return privateJson({ message: (maskError as Error).message }, { status: 400 });
+    }
+    try {
+      await updateEnvironmentVariables(session.tenant.coolifyToken, uuid, resolved);
     } catch (saveError) {
       if (saveError instanceof CoolifyApiError && saveError.fieldErrors?.length) {
         return privateJson(
@@ -89,7 +98,7 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
       }
       throw saveError;
     }
-    await recordAudit(session, "env.updated", target, diffEnv(before, mergeEnv(before, variables)));
+    await recordAudit(session, "env.updated", target, diffEnv(before, mergeEnv(before, resolved)));
 
     if (redeploy === true) {
       try {

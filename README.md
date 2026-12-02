@@ -57,7 +57,7 @@ Every Coolify API route verifies the session independently. For a public deploym
 Every action taken through the Console is recorded in the `audit_event` table and kept for one year:
 
 - sign-in (and failed sign-in), sign-out, password change;
-- opening environment variables, changing them (key names only), deploys, redeploys, rollbacks and app settings changes (field names only);
+- opening environment variables, revealing one value (key name only), changing them (key names only), deploys, redeploys, rollbacks and app settings changes (field names only);
 - every Codeva admin change: clients, users, admins, databases and app plans.
 
 Clients see their own account's events under **Activity**, with Codeva staff actions shown as "Codeva". Admins see everything under **Activity** in `/admin`, filterable by client.
@@ -83,6 +83,12 @@ Each client user is either a **team admin** or a **member**.
 Every API route checks access on the server (`lib/access.ts`): no access answers 404 (as for another client's app), and view-only on a manage action answers 403. All members still act through the client's one Coolify token, so this narrows access inside a client; Coolify keeps clients apart. Team changes are audited as `team.*` events.
 
 Client users created before team roles existed became team admins on the first boot of this version.
+
+### Hidden env values
+
+The env drawer never receives values up front: `GET .../envs` returns each value as `••••••••` with `hasValue`. Clicking the eye calls `GET .../envs/reveal?key=NAME`, which returns that one value and logs `env.value_revealed` with the key name, so the activity log shows exactly which variable someone looked at. On save, any value still holding the mask (or sent with `unchanged: true`) keeps its current value from Coolify; the mask itself is never written, and a mask on a key with no saved value is rejected. Developer mode shows hidden lines as the mask and keeps them unless edited.
+
+Codeva staff can still see values directly in Coolify; the Console can't log that.
 
 ### Off-site audit copy (R2)
 

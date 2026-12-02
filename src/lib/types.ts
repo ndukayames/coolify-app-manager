@@ -54,6 +54,10 @@ export type EnvironmentVariable = {
   isBuildTime: boolean;
   isLiteral: boolean;
   isMultiline: boolean;
+  // Set by the server on masked reads: whether a real value exists behind the mask.
+  hasValue?: boolean;
+  // Set by the browser on saves: keep the current value for this key.
+  unchanged?: boolean;
 };
 
 export type OverviewData = {
