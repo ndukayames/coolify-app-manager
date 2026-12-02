@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1.7
 # Codeva Console production image.
 # - Multi-stage: compilers, dev dependencies and source stay in the build stages.
 # - Final image: Next standalone server, owned by root, run as uid 1001 (can't modify its own code).
