@@ -68,6 +68,22 @@ Clients see their own account's events under **Activity**, with Codeva staff act
 
 **Not covered:** changes made directly in Coolify by Codeva staff.
 
+### Team admins and access
+
+Each client user is either a **team admin** or a **member**.
+
+- **Team admins** see every app and database of their client, manage the team under **Team**, and see **Activity**.
+- **Members** only see the apps and databases a team admin granted them, at one of two levels:
+  - **View**: status, logs, metrics, deployments and settings (read only); database metrics and settings.
+  - **Manage**: also deploy, roll back, read and edit env vars, and change app settings.
+- A member is always given access when added or demoted, so nobody ends up with an empty Console.
+- Nobody can change their own role or remove themselves, so a client always keeps at least one team admin.
+- Codeva admins manage any client's team from that client's **Team** tab in `/admin`.
+
+Every API route checks access on the server (`lib/access.ts`): no access answers 404 (as for another client's app), and view-only on a manage action answers 403. All members still act through the client's one Coolify token, so this narrows access inside a client; Coolify keeps clients apart. Team changes are audited as `team.*` events.
+
+Client users created before team roles existed became team admins on the first boot of this version.
+
 ### Off-site audit copy (R2)
 
 Anyone with access to the server could edit the SQLite file, so each finished UTC day is also written to Cloudflare R2 as `audit/YYYY/MM/DD.jsonl`, once, and never overwritten (uploads use `If-None-Match: *`). Missed days are caught up hourly. Without the variables below the export is off and a warning is logged at boot.

@@ -15,6 +15,8 @@ export type Application = {
   environmentId: number | null;
   projectUuid: string | null;
   projectName: string | null;
+  // The signed-in user's access ("view" or "manage"); set by /api/overview.
+  access?: "view" | "manage" | null;
 };
 
 export type ProjectEnvironment = { id: number; name: string };
@@ -58,6 +60,8 @@ export type OverviewData = {
   applications: Application[];
   projects: Project[];
   instanceName: string;
+  // "admin": manages the team and sees everything; "member": only granted apps and databases.
+  teamRole?: "admin" | "member";
   refreshedAt: string;
 };
 

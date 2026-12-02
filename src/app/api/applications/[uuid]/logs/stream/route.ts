@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { buildAppLogQuery } from "@/lib/app-logs";
+import { requireAccess } from "@/lib/access";
 import { requireTenantSession } from "@/lib/auth";
 import { subscribeTail } from "@/lib/log-tail";
 import { requireOwnedApp } from "@/lib/ownership";
@@ -12,6 +13,8 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request, context: RouteContext): Promise<Response> {
   const session = await requireTenantSession();
   if (session instanceof NextResponse) return session;
+  const denied = requireAccess(session, "app", (await context.params).uuid, "view");
+  if (denied) return denied;
 
   const app = await requireOwnedApp(session, (await context.params).uuid);
   if (app instanceof NextResponse) return app;

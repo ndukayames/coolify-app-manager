@@ -116,3 +116,18 @@ db.exec(`
 if (!isBuild) {
   db.prepare("DELETE FROM audit_event WHERE at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-365 days')").run();
 }
+
+// What a team member (teamRole "member") may reach. Team admins don't need rows: they see all of
+// their client's apps and databases. "view": status, logs, metrics, deployments, settings.
+// "manage": also deploy, roll back, edit env vars and app settings.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS resource_access (
+    user_id TEXT NOT NULL,
+    tenant_id TEXT NOT NULL REFERENCES tenant(id) ON DELETE CASCADE,
+    resource_type TEXT NOT NULL CHECK (resource_type IN ('app', 'database')),
+    resource_id TEXT NOT NULL,
+    level TEXT NOT NULL CHECK (level IN ('view', 'manage')),
+    PRIMARY KEY (user_id, resource_type, resource_id)
+  );
+  CREATE INDEX IF NOT EXISTS resource_access_tenant ON resource_access (tenant_id);
+`);

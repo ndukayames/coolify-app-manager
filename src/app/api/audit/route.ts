@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { privateJson } from "@/lib/api-response";
 import { listAuditEvents, readAuditQuery } from "@/lib/audit";
+import { requireTeamAdmin } from "@/lib/access";
 import { requireTenantSession } from "@/lib/auth";
 
 // The signed-in client's own activity, newest first. ?app=<uuid> filters to one app;
@@ -8,6 +9,9 @@ import { requireTenantSession } from "@/lib/auth";
 export async function GET(request: Request): Promise<Response> {
   const session = await requireTenantSession();
   if (session instanceof NextResponse) return session;
+  // The whole account's activity, so team admins only.
+  const denied = requireTeamAdmin(session);
+  if (denied) return denied;
 
   const query = readAuditQuery(request);
   const page = listAuditEvents({ ...query, tenantId: session.tenant.id });

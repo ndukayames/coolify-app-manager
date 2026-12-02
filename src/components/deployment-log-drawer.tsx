@@ -28,7 +28,7 @@ export function DeploymentLogDrawer({ deployment, onClose }: DeploymentLogDrawer
   const Close = x;
   const isActive = deployment.status === "in_progress" || deployment.status === "queued";
   const { data, error, isLoading, isValidating, mutate } = useSWR<DeploymentLogs>(
-    `/api/deployments/${deployment.uuid}`,
+    `/api/deployments/${deployment.uuid}${deployment.applicationUuid ? `?app=${encodeURIComponent(deployment.applicationUuid)}` : ""}`,
     fetcher,
     {
       refreshInterval: isActive ? 3_000 : 0,

@@ -55,6 +55,8 @@ type AppViewProps = {
 
 export function AppView(props: AppViewProps) {
   const { application, deploying, onBack, onDeploy, onEnvironment } = props;
+  // "view" access: everything readable, nothing that deploys or touches env vars or settings.
+  const canManage = application.access !== "view";
   const Back = arrowLeft;
   const Key = keyRound;
   const Play = play;
@@ -73,10 +75,14 @@ export function AppView(props: AppViewProps) {
           <p>{application.fqdn || "No domain"}</p>
         </div>
         <div className="app-view-actions">
-          <button className="secondary-button" onClick={onEnvironment}><Key size={14} /> Environment</button>
-          <button className="deploy-button" onClick={onDeploy} disabled={deploying}>
-            {deploying ? <span className="button-spinner" /> : <Play size={14} />} {deploying ? "Starting" : "Deploy"}
-          </button>
+          {canManage ? (
+            <>
+              <button className="secondary-button" onClick={onEnvironment}><Key size={14} /> Environment</button>
+              <button className="deploy-button" onClick={onDeploy} disabled={deploying}>
+                {deploying ? <span className="button-spinner" /> : <Play size={14} />} {deploying ? "Starting" : "Deploy"}
+              </button>
+            </>
+          ) : <span className="access-badge" title="Ask a team admin for manage access to deploy or change this app.">View only</span>}
         </div>
       </header>
 
@@ -92,12 +98,13 @@ export function AppView(props: AppViewProps) {
 
       {tab === "overview" ? <OverviewTab application={application} details={details.data} /> : null}
       {tab === "settings" && details.data ? (
-        <SettingsTab key={JSON.stringify(details.data)} details={details.data} onSaved={(message) => { props.onNotice(message); void details.mutate(); }} />
+        <SettingsTab key={JSON.stringify(details.data)} details={details.data} readOnly={!canManage} onSaved={(message) => { props.onNotice(message); void details.mutate(); }} />
       ) : null}
       {tab === "logs" ? <LogsTab uuid={application.uuid} /> : null}
       {tab === "deployments" ? (
         <DeploymentsTab
           uuid={application.uuid}
+          canManage={canManage}
           onSelect={props.onSelectDeployment}
           onNotice={props.onNotice}
         />
@@ -212,7 +219,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   );
 }
 
-function SettingsTab({ details, onSaved }: { details: AppDetails; onSaved: (message: string) => void }) {
+function SettingsTab({ details, readOnly, onSaved }: { details: AppDetails; readOnly: boolean; onSaved: (message: string) => void }) {
   const initial = useMemo(() => toForm(details), [details]);
   const [form, setForm] = useState<FormState>(initial);
   const [saving, setSaving] = useState(false);
@@ -243,6 +250,7 @@ function SettingsTab({ details, onSaved }: { details: AppDetails; onSaved: (mess
 
   return (
     <div className="app-tab settings-form">
+      <fieldset className="plain-fieldset" disabled={readOnly}>
       <fieldset>
         <legend>Source</legend>
         <Field label="Repository" hint="Changing the repository or git source is handled by Codeva.">
@@ -353,12 +361,17 @@ function SettingsTab({ details, onSaved }: { details: AppDetails; onSaved: (mess
           <input type="number" min={0} max={20} value={form.dockerImagesToKeep} onChange={(event) => set("dockerImagesToKeep", Number(event.target.value))} />
         </Field>
       </fieldset>
+      </fieldset>
 
-      <div className="settings-actions">
-        {error ? <span className="form-error" role="alert">{error}</span> : <span className="muted-note">{dirty ? "Unsaved changes" : "No changes"}</span>}
-        <button className="secondary-button" onClick={() => setForm(initial)} disabled={!dirty || saving}>Discard</button>
-        <button className="primary-button" onClick={save} disabled={!dirty || saving}>{saving ? "Saving…" : "Save settings"}</button>
-      </div>
+      {readOnly ? (
+        <div className="settings-actions"><span className="muted-note">View-only access. Ask a team admin for manage access to change settings.</span></div>
+      ) : (
+        <div className="settings-actions">
+          {error ? <span className="form-error" role="alert">{error}</span> : <span className="muted-note">{dirty ? "Unsaved changes" : "No changes"}</span>}
+          <button className="secondary-button" onClick={() => setForm(initial)} disabled={!dirty || saving}>Discard</button>
+          <button className="primary-button" onClick={save} disabled={!dirty || saving}>{saving ? "Saving…" : "Save settings"}</button>
+        </div>
+      )}
     </div>
   );
 }
@@ -443,8 +456,9 @@ function LogsTab({ uuid }: { uuid: string }) {
 
 type RollbackImage = { tag: string; createdAt: string; isCurrent: boolean };
 
-function DeploymentsTab({ uuid, onSelect, onNotice }: {
+function DeploymentsTab({ uuid, canManage, onSelect, onNotice }: {
   uuid: string;
+  canManage: boolean;
   onSelect: (deployment: Deployment) => void;
   onNotice: (message: string) => void;
 }) {
@@ -483,7 +497,7 @@ function DeploymentsTab({ uuid, onSelect, onNotice }: {
             <span>{new Date(image.createdAt.replace(" +0000 UTC", "Z").replace(" ", "T")).toLocaleString()}</span>
             {isRunning(image) ? (
               <span className="status-badge status-running">Current</span>
-            ) : (
+            ) : !canManage ? null : (
               <button className="secondary-button" onClick={() => rollback(image)} disabled={rollingBack !== null}>
                 <Rollback size={13} /> {rollingBack === image.tag ? "Queuing…" : "Roll back"}
               </button>

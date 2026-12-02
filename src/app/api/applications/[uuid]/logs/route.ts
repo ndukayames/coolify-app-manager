@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { apiErrorResponse, privateJson } from "@/lib/api-response";
+import { requireAccess } from "@/lib/access";
 import { requireTenantSession } from "@/lib/auth";
 import { buildAppLogQuery } from "@/lib/app-logs";
 import { lokiQueryRange } from "@/lib/grafana";
@@ -13,6 +14,8 @@ const ranges: Record<string, number> = { "15m": 900, "1h": 3600, "6h": 21600, "2
 export async function GET(request: Request, context: RouteContext): Promise<Response> {
   const session = await requireTenantSession();
   if (session instanceof NextResponse) return session;
+  const denied = requireAccess(session, "app", (await context.params).uuid, "view");
+  if (denied) return denied;
 
   try {
     const app = await requireOwnedApp(session, (await context.params).uuid);
