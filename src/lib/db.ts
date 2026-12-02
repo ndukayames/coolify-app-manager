@@ -131,3 +131,23 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS resource_access_tenant ON resource_access (tenant_id);
 `);
+
+// Env version history (Coolify keeps none). snapshot is the full variable list, encrypted with
+// encryptSecret; summary holds key names only. reason "external" marks changes made outside the
+// Console, found by comparing Coolify with the latest version before each save or restore.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS env_version (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT NOT NULL UNIQUE,
+    tenant_id TEXT NOT NULL REFERENCES tenant(id) ON DELETE CASCADE,
+    app_uuid TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    created_by TEXT,
+    created_by_email TEXT NOT NULL,
+    reason TEXT NOT NULL CHECK (reason IN ('save', 'restore', 'baseline', 'external')),
+    restored_from TEXT,
+    snapshot TEXT NOT NULL,
+    summary TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS env_version_app ON env_version (tenant_id, app_uuid, seq);
+`);

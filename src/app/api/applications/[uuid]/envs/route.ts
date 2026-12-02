@@ -6,6 +6,7 @@ import { requireTenantSession } from "@/lib/auth";
 import { CoolifyApiError, deployApplication, getEnvironmentVariables, updateEnvironmentVariables } from "@/lib/coolify";
 import { diffEnv, mergeEnv } from "@/lib/env-diff";
 import { maskVariables, unmaskVariables } from "@/lib/env-mask";
+import { addVersion, recordCurrentState } from "@/lib/env-versions";
 import { cachedAppName, invalidateOverview } from "@/lib/overview-cache";
 import type { EnvironmentVariable } from "@/lib/types";
 
@@ -87,6 +88,13 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
     } catch (maskError) {
       return privateJson({ message: (maskError as Error).message }, { status: 400 });
     }
+    // History: catch any change made outside the Console before this save (or store a baseline).
+    // History problems are logged, never allowed to block the save itself.
+    try {
+      recordCurrentState(session.tenant.id, uuid, before);
+    } catch (historyError) {
+      console.error(`Env history (before save) for ${uuid}: ${(historyError as Error).message}`);
+    }
     try {
       await updateEnvironmentVariables(session.tenant.coolifyToken, uuid, resolved);
     } catch (saveError) {
@@ -98,7 +106,19 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
       }
       throw saveError;
     }
-    await recordAudit(session, "env.updated", target, diffEnv(before, mergeEnv(before, resolved)));
+    let after = mergeEnv(before, resolved);
+    try {
+      after = await getEnvironmentVariables(session.tenant.coolifyToken, uuid);
+    } catch {
+      // Fall back to the computed list; the next save's external check corrects any drift.
+    }
+    const summary = diffEnv(before, after);
+    try {
+      addVersion({ tenantId: session.tenant.id, appUuid: uuid, actor: { id: session.user.id, email: session.user.email }, reason: "save", variables: after, summary });
+    } catch (historyError) {
+      console.error(`Env history (save) for ${uuid}: ${(historyError as Error).message}`);
+    }
+    await recordAudit(session, "env.updated", target, summary);
 
     if (redeploy === true) {
       try {

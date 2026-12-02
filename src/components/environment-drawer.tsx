@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import useSWR from "swr";
+import { EnvHistory } from "@/components/env-history";
 import { ENV_MASK } from "@/lib/env-mask";
 import type { ApiMessage, Application, EnvironmentVariable } from "@/lib/types";
 
@@ -141,6 +142,7 @@ export function EnvironmentDrawer({ application, onClose, onNotice }: Environmen
   const [developerText, setDeveloperText] = useState<string>("");
   const [developerError, setDeveloperError] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<"save" | "redeploy" | null>(null);
+  const [view, setView] = useState<"variables" | "history">("variables");
   const developerHighlightRef = useRef<HTMLPreElement>(null);
 
   const variables = useMemo<EnvironmentVariable[]>(() => {
@@ -308,33 +310,51 @@ export function EnvironmentDrawer({ application, onClose, onNotice }: Environmen
             <p>Changes take effect on the next deployment.</p>
           </div>
           <div className="drawer-header-actions">
-            {hasHiddenValues ? (
+            {view === "variables" && hasHiddenValues ? (
               <button className="developer-mode-button" onClick={revealAll} disabled={revealing !== null || isLoading || Boolean(error)}>
                 <Eye size={14} /> <span>{revealing === "all" ? "Revealing…" : "Reveal all"}</span>
               </button>
             ) : null}
-            <button
-              className={`developer-mode-button ${isDeveloperMode ? "active" : ""}`}
-              onClick={toggleDeveloperMode}
-              aria-pressed={isDeveloperMode}
-              disabled={isLoading || Boolean(error)}
-            >
-              <Code size={14} /> <span>Developer mode</span>
-            </button>
+            {view === "variables" ? (
+              <button
+                className={`developer-mode-button ${isDeveloperMode ? "active" : ""}`}
+                onClick={toggleDeveloperMode}
+                aria-pressed={isDeveloperMode}
+                disabled={isLoading || Boolean(error)}
+              >
+                <Code size={14} /> <span>Developer mode</span>
+              </button>
+            ) : null}
             <button className="icon-button" onClick={onClose} aria-label="Close">
               <Close size={19} />
             </button>
           </div>
         </header>
 
-        {isDeveloperMode ? (
+        <nav className="segmented drawer-tabs" aria-label="Environment sections">
+          <button className={view === "variables" ? "active" : ""} onClick={() => setView("variables")}>Variables</button>
+          <button className={view === "history" ? "active" : ""} onClick={() => setView("history")}>History</button>
+        </nav>
+
+        {view === "variables" && isDeveloperMode ? (
           <div className="developer-banner">
             <Eye size={15} />
             <span>Edit one <code>KEY=value</code> pair per line. Lines left as <code>{ENV_MASK}</code> keep their saved value.</span>
           </div>
         ) : null}
 
-        {isDeveloperMode ? (
+        {view === "history" ? (
+          <EnvHistory
+            appUuid={application.uuid}
+            onNotice={onNotice}
+            onRestored={() => {
+              setPatches({});
+              setNewVariables([]);
+              setRevealed({});
+              void mutate();
+            }}
+          />
+        ) : isDeveloperMode ? (
           <div className="developer-editor">
             <div className="editor-chrome">
               <span className="editor-tab"><Code size={13} /> .env</span>
@@ -451,6 +471,12 @@ export function EnvironmentDrawer({ application, onClose, onNotice }: Environmen
           </>
         )}
 
+        {view === "history" ? (
+          <footer className="drawer-footer">
+            <span>Up to 50 versions kept per app</span>
+            <div><button className="text-button" onClick={onClose}>Close</button></div>
+          </footer>
+        ) : (
         <footer className="drawer-footer">
           <span>{isDeveloperMode ? `${developerVariableCount} entries` : `${variables.length} variables`}</span>
           <div>
@@ -468,6 +494,7 @@ export function EnvironmentDrawer({ application, onClose, onNotice }: Environmen
             </button>
           </div>
         </footer>
+        )}
       </aside>
     </div>
   );
