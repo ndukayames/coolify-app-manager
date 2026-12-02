@@ -90,6 +90,16 @@ The env drawer never receives values up front: `GET .../envs` returns each value
 
 Codeva staff can still see values directly in Coolify; the Console can't log that.
 
+### Env version history
+
+Coolify keeps no history, so the Console stores one. Every save in the env drawer stores the full variable list as a version (encrypted with `TOKEN_ENCRYPTION_KEY`, the same key as client tokens) plus a summary of key names. The latest 50 versions per app are kept.
+
+- **Baseline:** the first save on an app stores the list as it was before, labelled "Starting point".
+- **Changes outside the Console:** before every save or restore, the Console compares Coolify's current list with the latest version. If they differ, it stores the current list first as "Changed outside the Console". This is caught at the next save or restore, not at the moment of the change.
+- **History tab:** per-key "Reveal value" for added or changed keys (audited as `env.value_revealed` with the version id), and "Restore this version" (audited as `env.restored`). Restore writes that version's values back; keys added since then are kept. It does not redeploy; the drawer offers "Redeploy now".
+- Routes: `GET .../envs/versions`, `GET .../envs/versions/[id]?key=NAME`, `POST .../envs/versions/[id]/restore`. All need manage access and are scoped to the client and app.
+- Rotating `TOKEN_ENCRYPTION_KEY` makes older versions unreadable (restore and reveal fail for them).
+
 ### Off-site audit copy (R2)
 
 Anyone with access to the server could edit the SQLite file, so each finished UTC day is also written to Cloudflare R2 as `audit/YYYY/MM/DD.jsonl`, once, and never overwritten (uploads use `If-None-Match: *`). Missed days are caught up hourly. Without the variables below the export is off and a warning is logged at boot.
