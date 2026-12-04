@@ -6,7 +6,7 @@ import type { AdminSession, TenantSession } from "@/lib/auth";
 import { listTenantDatabases } from "@/lib/databases";
 import { getAppsOverview } from "@/lib/overview";
 import type { Tenant } from "@/lib/tenants";
-import { createUser, deleteUser, getUser, listUsers, resetUserPassword, setTeamRole, signOutUser, UserError } from "@/lib/users";
+import { createUser, deleteUser, getUser, listUsers, resetUserMfa, resetUserPassword, setTeamRole, signOutUser, UserError } from "@/lib/users";
 
 // Team management for one client, shared by the client's team admins (/api/team) and Codeva
 // admins (/api/admin/tenants/[id]/team). Callers have already checked who may use it.
@@ -138,6 +138,12 @@ export const memberAction = async (context: TeamContext, id: string, request: Re
     await signOutUser(member.id);
     await audit(context, "team.member_signed_out", member);
     return privateJson({ message: `${member.email} was signed out everywhere.` });
+  }
+  // Codeva admins only: a client's team admin can't remove a colleague's second factor.
+  if (action === "reset-mfa" && !("tenant" in context.actor)) {
+    await resetUserMfa(member.id);
+    await audit(context, "admin.user_mfa_reset", member);
+    return privateJson({ message: `Two-step sign-in was reset for ${member.email}. They were signed out and will set it up again when they next sign in.` });
   }
   return badRequest("Unknown action.");
 };

@@ -16,23 +16,33 @@ export type ManagedUser = {
   teamRole: TeamRole | null;
   createdAt: string;
   activeSessions: number;
+  // Two-step sign-in is set up. Until it is, the user can only reach the setup page.
+  mfaEnabled: boolean;
 };
 
 const generatePassword = (): string => randomBytes(18).toString("base64url");
 
+type UserRow = Omit<ManagedUser, "mfaEnabled"> & { mfaEnabled: number };
+const toManagedUser = <T extends UserRow>(row: T): Omit<T, "mfaEnabled"> & { mfaEnabled: boolean } => ({ ...row, mfaEnabled: row.mfaEnabled === 1 });
+
 export const listUsers = (filter: { tenantId: string } | { role: "admin" }): ManagedUser[] => {
   const where = "tenantId" in filter ? "u.tenantId = ?" : "u.role = ?";
   const value = "tenantId" in filter ? filter.tenantId : filter.role;
-  return db.prepare(`
+  const rows = db.prepare(`
     SELECT u.id, u.email, u.name, COALESCE(u.role, 'client') AS role, u.teamRole, u.createdAt,
-      (SELECT COUNT(*) FROM session s WHERE s.userId = u.id AND s.expiresAt > ?) AS activeSessions
+      (SELECT COUNT(*) FROM session s WHERE s.userId = u.id AND s.expiresAt > ?) AS activeSessions,
+      CASE WHEN u.twoFactorEnabled THEN 1 ELSE 0 END AS mfaEnabled
     FROM user u WHERE ${where} ORDER BY u.email
-  `).all(new Date().toISOString(), value) as ManagedUser[];
+  `).all(new Date().toISOString(), value) as UserRow[];
+  return rows.map(toManagedUser);
 };
 
-export const getUser = (id: string): (ManagedUser & { tenantId: string | null }) | null =>
-  (db.prepare(`SELECT id, email, name, COALESCE(role, 'client') AS role, teamRole, createdAt, tenantId, 0 AS activeSessions
-    FROM user WHERE id = ?`).get(id) as (ManagedUser & { tenantId: string | null }) | undefined) ?? null;
+export const getUser = (id: string): (ManagedUser & { tenantId: string | null }) | null => {
+  const row = db.prepare(`SELECT id, email, name, COALESCE(role, 'client') AS role, teamRole, createdAt, tenantId, 0 AS activeSessions,
+      CASE WHEN twoFactorEnabled THEN 1 ELSE 0 END AS mfaEnabled
+    FROM user WHERE id = ?`).get(id) as (UserRow & { tenantId: string | null }) | undefined;
+  return row ? toManagedUser(row) : null;
+};
 
 export class UserError extends Error {}
 
@@ -84,9 +94,21 @@ export const signOutUser = async (userId: string): Promise<void> => {
   await ctx.internalAdapter.deleteUserSessions(userId);
 };
 
+// For a user who lost their phone and their backup codes. Their app secret and backup codes are
+// deleted and they're signed out everywhere, so a stolen phone's open session ends too. At their
+// next sign-in they set two-step sign-in up again from scratch.
+export const resetUserMfa = async (userId: string): Promise<void> => {
+  db.transaction(() => {
+    db.prepare("DELETE FROM twoFactor WHERE userId = ?").run(userId);
+    db.prepare("UPDATE user SET twoFactorEnabled = 0 WHERE id = ?").run(userId);
+  })();
+  await signOutUser(userId);
+};
+
 export const deleteUser = (userId: string): void => {
   db.transaction(() => {
     db.prepare("DELETE FROM resource_access WHERE user_id = ?").run(userId);
+    db.prepare("DELETE FROM twoFactor WHERE userId = ?").run(userId);
     db.prepare("DELETE FROM session WHERE userId = ?").run(userId);
     db.prepare("DELETE FROM account WHERE userId = ?").run(userId);
     db.prepare("DELETE FROM user WHERE id = ?").run(userId);

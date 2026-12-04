@@ -1,12 +1,45 @@
 import { betterAuth } from "better-auth";
-import { createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
+import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
+import { twoFactor } from "better-auth/plugins";
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { writeAudit, type AuditActor } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { getTenant, type Tenant } from "@/lib/tenants";
 
-type AuthUser = { id: string; email: string; role?: string | null; tenantId?: string | null };
+type AuthUser = { id: string; email: string; role?: string | null; tenantId?: string | null; twoFactorEnabled?: boolean | null };
+
+// Two-step sign-in (TOTP) is required for every user. Only these plugin routes are used:
+// enable (setup), verify-totp (setup and sign-in) and verify-backup-code (sign-in).
+// The rest would let a user switch it off, read the secret again or skip it, so they're closed.
+const CLOSED_TWO_FACTOR_PATHS = new Set([
+  "/two-factor/disable",
+  "/two-factor/get-totp-uri",
+  "/two-factor/generate-backup-codes",
+  "/two-factor/send-otp",
+  "/two-factor/verify-otp",
+]);
+const VERIFY_PATHS = new Set(["/two-factor/verify-totp", "/two-factor/verify-backup-code"]);
+const TWO_FACTOR_COOKIE = "two_factor";
+
+// A wrong code at sign-in has no session yet: the user is found through the signed two-factor
+// cookie that the password step set. During setup the session gives the user.
+const actorForTwoFactor = async (ctx: Parameters<Parameters<typeof createAuthMiddleware>[0]>[0]): Promise<AuditActor> => {
+  const unknown: AuditActor = { userId: null, email: null, role: null, tenantId: null };
+  try {
+    const session = ctx.context.session ?? (await getSessionFromCtx(ctx).catch(() => null));
+    if (session) return actorFromUser(session.user as AuthUser);
+    const cookie = ctx.context.createAuthCookie(TWO_FACTOR_COOKIE);
+    const token = await ctx.getSignedCookie(cookie.name, ctx.context.secret);
+    const challenge = token ? await ctx.context.internalAdapter.findVerificationValue(token) : null;
+    const user = challenge
+      ? (db.prepare("SELECT id, email, role, tenantId FROM user WHERE id = ?").get(challenge.value) as AuthUser | undefined)
+      : undefined;
+    return user ? actorFromUser(user) : unknown;
+  } catch {
+    return unknown;
+  }
+};
 
 const actorFromUser = (user: AuthUser): AuditActor => ({
   userId: user.id,
@@ -46,13 +79,39 @@ export const auth = betterAuth({
   session: {
     expiresIn: 60 * 60 * 24 * 7,
   },
-  // Audit log for sign-in, sign-out and password changes. Recording never throws.
+  plugins: [
+    twoFactor({
+      // The name shown in the user's authenticator app.
+      issuer: "Codeva Console",
+      // A user can't switch two-step sign-in off, so these stay closed (see CLOSED_TWO_FACTOR_PATHS).
+      // Built in: 5 wrong codes end a sign-in attempt; 10 in a row lock the account for 15 minutes.
+    }),
+  ],
+  advanced: {
+    ipAddress: {
+      // All public traffic comes through Cloudflare, which puts the visitor's IP in this header.
+      // Without it, rate limits would count every visitor as the same address.
+      ipAddressHeaders: ["cf-connecting-ip"],
+    },
+  },
+  // Audit log for sign-in, sign-out, password changes and two-step sign-in. Recording never throws.
   hooks: {
-    // Sign-out deletes the session, so the user is read before the endpoint runs.
     before: createAuthMiddleware(async (ctx) => {
-      if (ctx.path !== "/sign-out") return;
-      const session = await getSessionFromCtx(ctx).catch(() => null);
-      if (session) writeAudit(actorFromUser(session.user as AuthUser), "auth.sign_out", null, null, ctx.headers ?? null);
+      if (CLOSED_TWO_FACTOR_PATHS.has(ctx.path)) throw new APIError("NOT_FOUND");
+      const body = (ctx.body ?? {}) as { trustDevice?: unknown; method?: unknown };
+      // "Trust this device" would skip the code for 30 days; it isn't offered.
+      if (VERIFY_PATHS.has(ctx.path) && body.trustDevice) {
+        throw new APIError("BAD_REQUEST", { message: "Remembering a device isn't allowed." });
+      }
+      // Only app codes (TOTP). The plugin's email-code method would switch the flag on without one.
+      if (ctx.path === "/two-factor/enable" && body.method !== undefined && body.method !== "totp") {
+        throw new APIError("BAD_REQUEST", { message: "Only authenticator app codes are supported." });
+      }
+      // Sign-out deletes the session, so the user is read before the endpoint runs.
+      if (ctx.path === "/sign-out") {
+        const session = await getSessionFromCtx(ctx).catch(() => null);
+        if (session) writeAudit(actorFromUser(session.user as AuthUser), "auth.sign_out", null, null, ctx.headers ?? null);
+      }
     }),
     after: createAuthMiddleware(async (ctx) => {
       const failed = isAPIError(ctx.context.returned);
@@ -62,7 +121,22 @@ export const auth = betterAuth({
           const email = String((ctx.body as { email?: unknown } | undefined)?.email ?? "").trim().toLowerCase().slice(0, 320);
           writeAudit(actorFromEmail(email), "auth.sign_in_failed", null, null, requestHeaders);
         } else if (ctx.context.newSession) {
-          writeAudit(actorFromUser(ctx.context.newSession.user as AuthUser), "auth.sign_in", null, null, requestHeaders);
+          // Only users who haven't set up two-step sign-in yet get a session from the password alone.
+          writeAudit(actorFromUser(ctx.context.newSession.user as AuthUser), "auth.sign_in", null, { mfa: false }, requestHeaders);
+        }
+      }
+      if (ctx.path === "/two-factor/enable") {
+        // The response carries the new secret and the backup codes.
+        ctx.setHeader("Cache-Control", "no-store");
+      }
+      if (VERIFY_PATHS.has(ctx.path)) {
+        const method = ctx.path === "/two-factor/verify-backup-code" ? "backup_code" : "app";
+        if (failed) {
+          writeAudit(await actorForTwoFactor(ctx), "auth.mfa_failed", null, { method }, requestHeaders);
+        } else if (ctx.context.newSession) {
+          // A code sent with a session is the setup confirmation; without one it finishes a sign-in.
+          const action = ctx.context.session ? "auth.mfa_enabled" : "auth.sign_in";
+          writeAudit(actorFromUser(ctx.context.newSession.user as AuthUser), action, null, action === "auth.sign_in" ? { mfa: method } : null, requestHeaders);
         }
       }
       if (ctx.path === "/change-password" && !failed && ctx.context.session) {
@@ -72,7 +146,15 @@ export const auth = betterAuth({
   },
 });
 
-type SessionUser = { id: string; email: string; name: string; tenantId?: string | null; role?: string | null; teamRole?: string | null };
+type SessionUser = {
+  id: string;
+  email: string;
+  name: string;
+  tenantId?: string | null;
+  role?: string | null;
+  teamRole?: string | null;
+  twoFactorEnabled?: boolean | null;
+};
 
 export type TeamRole = "admin" | "member";
 
@@ -86,11 +168,11 @@ export type TenantSession = {
   tenant: Tenant;
 };
 
-// Resolves a client user and their tenant. Admins, users with no tenant, and users whose
-// tenant was deleted get no access rather than a fallback.
+// Resolves a client user and their tenant. Admins, users with no tenant, users whose tenant was
+// deleted, and users who haven't set up two-step sign-in get no access rather than a fallback.
 export const getTenantSession = async (): Promise<TenantSession | null> => {
   const user = await currentUser();
-  if (!user || user.role === "admin") return null;
+  if (!user || user.role === "admin" || !user.twoFactorEnabled) return null;
 
   const tenant = user.tenantId ? getTenant(user.tenantId) : null;
   if (!tenant) return null;
@@ -101,10 +183,26 @@ export const getTenantSession = async (): Promise<TenantSession | null> => {
   return { user: { id: user.id, email: user.email, name: user.name, teamRole }, tenant };
 };
 
+// A signed-in user who still has to set up two-step sign-in. They may only reach the setup page
+// and the plugin's setup endpoints; everything else answers 403 (APIs) or shows setup (pages).
+export type MfaSetupUser = { email: string; role: "admin" | "client" };
+
+export const getMfaSetupUser = async (): Promise<MfaSetupUser | null> => {
+  const user = await currentUser();
+  if (!user || user.twoFactorEnabled) return null;
+  if (user.role === "admin") return { email: user.email, role: "admin" };
+  // A client user whose client was deleted has no access at all, setup included.
+  return user.tenantId && getTenant(user.tenantId) ? { email: user.email, role: "client" } : null;
+};
+
+const mfaSetupRequired = () =>
+  NextResponse.json({ message: "Set up two-factor authentication to continue." }, { status: 403 });
+
 export const requireTenantSession = async (): Promise<TenantSession | NextResponse> => {
   const session = await getTenantSession();
   if (session) return session;
 
+  if ((await getMfaSetupUser())?.role === "client") return mfaSetupRequired();
   return NextResponse.json({ message: "Authentication is required." }, { status: 401 });
 };
 
@@ -112,7 +210,7 @@ export type AdminSession = { user: { id: string; email: string; name: string } }
 
 export const getAdminSession = async (): Promise<AdminSession | null> => {
   const user = await currentUser();
-  return user?.role === "admin" ? { user: { id: user.id, email: user.email, name: user.name } } : null;
+  return user?.role === "admin" && user.twoFactorEnabled ? { user: { id: user.id, email: user.email, name: user.name } } : null;
 };
 
 // Admin APIs answer 404 to anyone else, so their existence isn't revealed to client users.
@@ -120,7 +218,9 @@ export const requireAdminSession = async (): Promise<AdminSession | NextResponse
   const session = await getAdminSession();
   if (session) return session;
 
+  if ((await getMfaSetupUser())?.role === "admin") return mfaSetupRequired();
   return NextResponse.json({ message: "That resource was not found." }, { status: 404 });
 };
 
+// Role only: an admin who still has to set up two-step sign-in is sent to /admin, which shows setup.
 export const isAdminSignedIn = async (): Promise<boolean> => (await currentUser())?.role === "admin";

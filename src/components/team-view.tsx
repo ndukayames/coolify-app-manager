@@ -16,6 +16,7 @@ type Member = {
   name: string;
   teamRole: "admin" | "member";
   activeSessions: number;
+  mfaEnabled: boolean;
   access: Grant[];
 };
 type TeamData = {
@@ -117,6 +118,8 @@ function MemberEditor({ data, draft, onChange }: { data: TeamData; draft: Draft;
 export function TeamView({ endpoint, onNotice }: { endpoint: string; onNotice: (message: string) => void }) {
   const Plus = plus;
   const { data, error, mutate } = useSWR<TeamData>(endpoint, fetcher);
+  // Used for UI only; the server decides who may reset a second factor.
+  const isCodevaAdmin = endpoint.startsWith("/api/admin/");
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState({ email: "", name: "" });
   const [draft, setDraft] = useState<Draft>({ teamRole: "member", access: new Map() });
@@ -166,8 +169,9 @@ export function TeamView({ endpoint, onNotice }: { endpoint: string; onNotice: (
     }
   };
 
-  const act = async (member: Member, action: "reset-password" | "sign-out" | "delete") => {
+  const act = async (member: Member, action: "reset-password" | "reset-mfa" | "sign-out" | "delete") => {
     if (action === "delete" && !window.confirm(`Remove ${member.email}? They lose access immediately.`)) return;
+    if (action === "reset-mfa" && !window.confirm(`Reset ${member.email}'s two-step sign-in? Only do this after confirming it's really them. They'll be signed out.`)) return;
     if (action === "reset-password" && !window.confirm(`Reset ${member.email}'s password? They'll be signed out.`)) return;
     try {
       if (action === "delete") {
@@ -233,7 +237,7 @@ export function TeamView({ endpoint, onNotice }: { endpoint: string; onNotice: (
             const self = member.id === data.currentUserId;
             return (
               <div className="usage-row team-row" key={member.id}>
-                <span className="usage-name">{member.email}{self ? <small> · you</small> : null}</span>
+                <span className="usage-name">{member.email}{self ? <small> · you</small> : null}{!member.mfaEnabled ? <small> · two-step not set up</small> : null}</span>
                 <span>{member.teamRole === "admin" ? "Team admin" : "Member"}</span>
                 <span className="team-access">{summarize(member, data)}</span>
                 <span className="admin-actions">
@@ -245,6 +249,8 @@ export function TeamView({ endpoint, onNotice }: { endpoint: string; onNotice: (
                   ) : null}
                   <button className="text-button" onClick={() => act(member, "reset-password")}>Reset password</button>
                   <button className="text-button" onClick={() => act(member, "sign-out")} disabled={!member.activeSessions}>Sign out</button>
+                  {/* Only Codeva admins can reset a second factor; the client API refuses it. */}
+                  {isCodevaAdmin && member.mfaEnabled ? <button className="text-button" onClick={() => act(member, "reset-mfa")}>Reset two-step</button> : null}
                   {!self ? <button className="text-button danger-text" onClick={() => act(member, "delete")}>Remove</button> : null}
                 </span>
               </div>
