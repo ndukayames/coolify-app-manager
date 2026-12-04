@@ -70,6 +70,7 @@ Admin scripts in the image (Node only, no npm):
 ```
 docker exec -it <container> node scripts/admin-add.cjs --email you@codeva.test
 docker exec -it <container> node scripts/user-password.cjs --email dev@client.com
+docker exec -it <container> node scripts/user-mfa-reset.cjs --email you@codeva.test
 ```
 
 ## Security
@@ -105,6 +106,18 @@ Each client user is either a **team admin** or a **member**.
 Every API route checks access on the server (`lib/access.ts`): no access answers 404 (as for another client's app), and view-only on a manage action answers 403. All members still act through the client's one Coolify token, so this narrows access inside a client; Coolify keeps clients apart. Team changes are audited as `team.*` events.
 
 Client users created before team roles existed became team admins on the first boot of this version.
+
+### Two-step sign-in (MFA)
+
+Required for every user, admins included. Built on Better Auth's `twoFactor` plugin (authenticator-app codes, TOTP).
+
+- **Setup:** a signed-in user without it can only see the setup page. Every API answers 403 `Set up two-factor authentication to continue.` (checked in `requireTenantSession` / `requireAdminSession`). Setup is: password again, scan the QR code (drawn in the browser), confirm one code, save 10 backup codes (shown once).
+- **Sign-in:** the password alone gives no session; the user then enters an app code or a backup code. Each backup code works once. "Trust this device" is refused.
+- **Guessing:** 5 wrong codes end a sign-in attempt; 10 wrong codes in a row lock the account for 15 minutes; at most 3 tries per 10 seconds per IP. The IP comes from Cloudflare's `CF-Connecting-IP`.
+- **Closed plugin routes:** `disable`, `get-totp-uri`, `generate-backup-codes`, `send-otp`, `verify-otp` answer 404, so a user can't switch it off, read the secret again or skip it.
+- **Reset (lost phone):** Codeva admins only, in /admin (client team members and the Admins page). It deletes the user's secret and backup codes and signs them out everywhere; they set it up again at their next sign-in. Admins can't reset their own. If no admin can sign in, run `scripts/user-mfa-reset` on the server (above).
+- **Audit:** `auth.mfa_enabled`, `auth.mfa_failed` (method only), `auth.sign_in` (with `mfa: app | backup_code`), `admin.user_mfa_reset`. Secrets and codes are never logged.
+- The secret and backup codes are stored encrypted with `BETTER_AUTH_SECRET`. Changing that secret makes everyone set up two-step sign-in again.
 
 ### Hidden env values
 

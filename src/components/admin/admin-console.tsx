@@ -18,7 +18,7 @@ import { TeamView } from "@/components/team-view";
 // APIs (/api/admin/*, admin-only). Tokens are write-only here; the API never returns them.
 
 type TenantOverview = { id: string; name: string; users: number; databases: number; hasGrafanaToken: boolean; createdAt: string };
-type ManagedUser = { id: string; email: string; name: string; createdAt: string; activeSessions: number };
+type ManagedUser = { id: string; email: string; name: string; createdAt: string; activeSessions: number; mfaEnabled: boolean };
 type AdminDatabase = {
   id: string;
   name: string;
@@ -528,10 +528,16 @@ function AdminsView({ onNotice }: { onNotice: (message: string) => void }) {
     }
   };
 
-  const act = async (user: ManagedUser, action: "reset-password" | "delete") => {
-    if (!window.confirm(action === "delete" ? `Remove admin ${user.email}?` : `Reset ${user.email}'s password?`)) return;
+  const act = async (user: ManagedUser, action: "reset-password" | "reset-mfa" | "delete") => {
+    const question = action === "delete"
+      ? `Remove admin ${user.email}?`
+      : action === "reset-mfa"
+        ? `Reset ${user.email}'s two-step sign-in? Only do this after confirming it's really them. They'll be signed out.`
+        : `Reset ${user.email}'s password?`;
+    if (!window.confirm(question)) return;
     try {
       if (action === "delete") onNotice((await send(`/api/admin/users/${user.id}`, "DELETE")).message);
+      else if (action === "reset-mfa") onNotice((await send(`/api/admin/users/${user.id}`, "POST", { action })).message);
       else {
         const result = await send<{ password: string }>(`/api/admin/users/${user.id}`, "POST", { action });
         setSecret({ label: `New password for ${user.email}`, value: result.password });
@@ -556,9 +562,10 @@ function AdminsView({ onNotice }: { onNotice: (message: string) => void }) {
             {data?.admins.map((user) => (
               <div className="usage-row admin-user-row" key={user.id}>
                 <span className="usage-name">{user.email}{user.id === data.currentUserId ? <small> · you</small> : null}</span>
-                <span>{user.activeSessions ? `${user.activeSessions} session(s)` : "—"}</span>
+                <span>{user.mfaEnabled ? "Two-step on" : "Two-step not set up"} · {user.activeSessions ? `${user.activeSessions} session(s)` : "no sessions"}</span>
                 <span className="admin-actions">
                   <button className="text-button" onClick={() => act(user, "reset-password")}>Reset password</button>
+                  {user.id !== data.currentUserId && user.mfaEnabled ? <button className="text-button" onClick={() => act(user, "reset-mfa")}>Reset two-step</button> : null}
                   {user.id !== data.currentUserId ? <button className="text-button danger-text" onClick={() => act(user, "delete")}>Remove</button> : null}
                 </span>
               </div>

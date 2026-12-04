@@ -3197,3 +3197,91 @@ button.usage-row:hover {
   overflow-wrap: anywhere;
   color: var(--text, #fafafa);
 }
+
+/* Two-step sign-in setup */
+.mfa-card {
+  width: min(100%, 440px);
+}
+
+.mfa-qr {
+  display: grid;
+  margin: 0 0 14px;
+  place-items: center;
+}
+
+.mfa-qr img,
+.mfa-qr-empty {
+  width: 200px;
+  height: 200px;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.mfa-qr-empty {
+  display: grid;
+  place-items: center;
+  color: var(--ink-faint);
+}
+
+.mfa-manual {
+  margin: 0 0 20px;
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.mfa-manual summary {
+  cursor: pointer;
+}
+
+.mfa-manual code {
+  display: block;
+  margin: 10px 0 6px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--field);
+  color: var(--ink);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  word-break: break-all;
+}
+
+.mfa-codes {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.mfa-codes code {
+  display: block;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--field);
+  color: var(--ink);
+  font-size: 13px;
+  text-align: center;
+}
+
+.mfa-copy {
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+}
+
+.mfa-saved {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.mfa-signout {
+  padding: 0;
+  font-size: 11px;
+}

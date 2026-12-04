@@ -1,14 +1,18 @@
 import { redirect } from "next/navigation";
 import { AccessGate } from "@/components/access-gate";
 import { Dashboard } from "@/components/dashboard";
-import { getTenantSession, isAdminSignedIn } from "@/lib/auth";
+import { MfaSetup } from "@/components/mfa-setup";
+import { getMfaSetupUser, getTenantSession, isAdminSignedIn } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
   // Admins have no client view; they work in /admin.
   if (await isAdminSignedIn()) redirect("/admin");
-  if (!(await getTenantSession())) return <AccessGate />;
+  if (await getTenantSession()) return <Dashboard />;
 
-  return <Dashboard />;
+  // Signed in, but two-step sign-in isn't set up yet: nothing else is reachable until it is.
+  const setupUser = await getMfaSetupUser();
+  if (setupUser) return <MfaSetup email={setupUser.email} />;
+  return <AccessGate />;
 }
