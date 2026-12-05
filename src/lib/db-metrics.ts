@@ -11,7 +11,7 @@ const selector = (server: string, instance: string) => `server="${server}", inst
 
 const scalar = (vector: PromVector): number | null => (vector.length ? Number(vector[0].value[1]) : null);
 
-// --- Resource usage (cAdvisor, "cadvisor-db" job) -------------------------------------------
+// --- Resource usage (cAdvisor, "cadvisor-db" and "cadvisor-db-standby" jobs) -------------------------------------------
 // A client database is one or two systemd services on one server: the engine's own unit
 // (postgresql@<cluster>, mysql) and, for Postgres, its PgBouncer. Both are summed into the
 // client-facing figure.
@@ -27,7 +27,9 @@ const usageSelector = (database: TenantDatabase, which: "all" | "database" | "po
     which !== "pooler" ? escapeRegex(main) : null,
     which !== "database" && pooler ? escapeRegex(pooler) : null,
   ].filter(Boolean);
-  return `job="cadvisor-db", server="${database.server}", unit=~"${units.join("|")}"`;
+  // db-nxt-1, db-shared-1 and db-gdx-1 are scraped as "cadvisor-db-standby" (a name left over
+  // from when they were standbys); the rest as "cadvisor-db". Same metrics and labels in both.
+  return `job=~"cadvisor-db|cadvisor-db-standby", server="${database.server}", unit=~"${units.join("|")}"`;
 };
 
 const cpuQuery = (target: string) => `sum(rate(container_cpu_usage_seconds_total{${target}}[5m]))`;
