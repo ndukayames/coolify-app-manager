@@ -6,6 +6,9 @@ import useSWR from "swr";
 import { formatBytes, formatCores, Sparkline } from "@/components/usage-bits";
 import type { ApiMessage, DatabaseDetailData, DatabaseListItem } from "@/lib/types";
 
+const engineLabels: Record<string, string> = { postgresql: "PostgreSQL", mysql: "MySQL" };
+const engineLabel = (engine: string): string => engineLabels[engine] ?? engine;
+
 const fetcher = async <T,>(url: string): Promise<T> => {
   const response = await fetch(url);
   const body = (await response.json()) as T & ApiMessage;
@@ -62,7 +65,7 @@ export function DatabaseList({ databases, onOpen }: { databases: DatabaseListIte
               <span className="database-icon"><DbIcon size={16} /></span>
               <div>
                 <strong>{item.name}</strong>
-                <small>PostgreSQL {item.version ?? ""}{item.hasReplica ? " · with standby replica" : ""}</small>
+                <small>{engineLabel(item.engine)} {item.version ?? ""}{item.hasReplica ? " · with standby replica" : ""}</small>
               </div>
               <StatusPill up={item.up} />
             </div>
@@ -129,7 +132,7 @@ export function DatabaseView({ id, onBack }: { id: string; onBack: () => void })
             <h2>{data?.name ?? "Database"}</h2>
             {data ? <StatusPill up={data.up} /> : null}
           </div>
-          <p>{data ? `PostgreSQL ${data.version ?? ""} · ${planText(data)}` : "Loading…"}</p>
+          <p>{data ? `${engineLabel(data.engine)} ${data.version ?? ""} · ${planText(data)}` : "Loading…"}</p>
         </div>
       </header>
 
@@ -190,6 +193,8 @@ export function DatabaseView({ id, onBack }: { id: string; onBack: () => void })
             ) : null}
           </div>
 
+          {/* Engines without a per-database breakdown (MySQL) report none: hide the section. */}
+          {data.databases.length ? <>
           <div className="panel-heading"><div><h3>Databases</h3><p>{data.databases.length} in this instance</p></div></div>
           <div className="usage-table db-table" role="table">
             <div className="usage-row usage-row-db usage-head" role="row"><span>Name</span><span>Size</span><span>Connections</span></div>
@@ -201,6 +206,7 @@ export function DatabaseView({ id, onBack }: { id: string; onBack: () => void })
               </div>
             ))}
           </div>
+          </> : null}
         </div>
       ) : null}
     </section>
