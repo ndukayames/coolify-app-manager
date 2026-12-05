@@ -202,7 +202,7 @@ export function DatabaseView({ id, onBack }: { id: string; onBack: () => void })
               <div className="usage-row usage-row-db" role="row" key={item.name}>
                 <span className="usage-name">{item.name}</span>
                 <span>{formatBytes(item.sizeBytes)}</span>
-                <span>{item.connections}</span>
+                <span>{item.connections ?? "—"}</span>
               </div>
             ))}
           </div>

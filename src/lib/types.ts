@@ -175,7 +175,7 @@ export type DatabaseListItem = {
 export type ResourceUsage = { cpuCores: number | null; memoryBytes: number | null };
 
 export type DatabaseDetailData = DatabaseListItem & {
-  databases: { name: string; sizeBytes: number; connections: number }[];
+  databases: { name: string; sizeBytes: number; connections: number | null }[];
   replica: { up: boolean | null; lagSeconds: number | null } | null;
   breakdown: { database: ResourceUsage; pooler: ResourceUsage | null };
   series: { cpuCores: [number, number][]; memoryBytes: [number, number][] };
