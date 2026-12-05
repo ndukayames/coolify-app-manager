@@ -177,7 +177,7 @@ export type ResourceUsage = { cpuCores: number | null; memoryBytes: number | nul
 export type DatabaseDetailData = DatabaseListItem & {
   databases: { name: string; sizeBytes: number; connections: number }[];
   replica: { up: boolean | null; lagSeconds: number | null } | null;
-  breakdown: { postgres: ResourceUsage; pgbouncer: ResourceUsage | null };
+  breakdown: { database: ResourceUsage; pooler: ResourceUsage | null };
   series: { cpuCores: [number, number][]; memoryBytes: [number, number][] };
   refreshedAt: string;
 };

@@ -51,25 +51,30 @@ export const agentRequest = async <T>(server: string, method: "GET" | "POST", pa
   return (await response.json()) as T;
 };
 
-// Shape returned by GET /v1/clusters/<id> (stage 1).
+export type AgentParameter = {
+  name: string;
+  setting: string;
+  unit: string | null;
+  source: string;
+  pending_restart: boolean;
+  applies: "reload" | "restart";
+  allowed: { text: string } | null;
+};
+
+type AgentEngineSettings = {
+  version: string;
+  is_standby: boolean;
+  parameters: AgentParameter[];
+  database_overrides: { database: string; name: string; value: string }[];
+};
+
+// Shape returned by GET /v1/clusters/<id>. One engine block is present: `postgres` or `mysql`.
 export type AgentCluster = {
   cluster: string;
-  postgres: {
-    version: string;
-    is_standby: boolean;
-    parameters: {
-      name: string;
-      setting: string;
-      unit: string | null;
-      context: string;
-      source: string;
-      pending_restart: boolean;
-      min: string | null;
-      max: string | null;
-      applies: "reload" | "restart";
-    }[];
-    database_overrides: { database: string; name: string; value: string }[];
-  };
+  engine?: "postgresql" | "mysql";
+  postgres?: AgentEngineSettings;
+  mysql?: AgentEngineSettings;
+  writes?: boolean;
   pgbouncer: Record<string, string> | null;
   limits: { ActiveState: string; MemoryHigh: string; MemoryMax: string; CPUQuotaPerSecUSec: string };
 };

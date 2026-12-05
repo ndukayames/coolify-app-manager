@@ -9,6 +9,7 @@ import { getTenant } from "@/lib/tenants";
 type RouteContext = { params: Promise<{ id: string }> };
 
 type Body = {
+  engine: string;
   name: string;
   server: string;
   cluster: string;
@@ -32,6 +33,7 @@ export async function POST(request: Request, context: RouteContext): Promise<Res
     const [replicaServer, replicaInstance] = body.replica ? body.replica.split("/") : [null, null];
     const id = addDatabase({
       tenantId: tenant.id,
+      engine: body.engine ?? "postgresql",
       displayName: body.name ?? "",
       server: body.server ?? "",
       cluster: body.cluster?.trim() ?? "",

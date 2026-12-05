@@ -20,6 +20,17 @@ export const parameterInfo: Record<string, ParameterInfo> = {
   max_worker_processes: { label: "Max worker processes", description: "Background worker limit, including parallel workers.", group: "Connections & parallelism" },
   max_parallel_workers: { label: "Max parallel workers", description: "Total parallel workers across all queries.", group: "Connections & parallelism" },
   max_parallel_workers_per_gather: { label: "Parallel workers per query", description: "Parallel workers a single query step may use.", group: "Connections & parallelism" },
+  // MySQL (dbagent/mysql_values.py)
+  wait_timeout: { label: "Idle connection timeout", description: "Close connections idle for this long.", group: "Timeouts & logging" },
+  interactive_timeout: { label: "Interactive idle timeout", description: "Same, for interactive clients such as the mysql shell.", group: "Timeouts & logging" },
+  max_execution_time: { label: "Statement timeout", description: "Stop SELECT queries running longer than this. 0 = no limit.", group: "Timeouts & logging" },
+  innodb_lock_wait_timeout: { label: "Lock timeout", description: "Give up waiting for a row lock after this long.", group: "Timeouts & logging" },
+  long_query_time: { label: "Slow query threshold", description: "Queries slower than this go to the slow query log.", group: "Timeouts & logging" },
+  slow_query_log: { label: "Slow query log", description: "Whether slow queries are logged.", group: "Timeouts & logging" },
+  time_zone: { label: "Time zone", description: "Default time zone for sessions.", group: "Timeouts & logging" },
+  sort_buffer_size: { label: "Sort buffer", description: "Memory per sort, before spilling to disk.", group: "Memory" },
+  tmp_table_size: { label: "Temp table size", description: "Largest in-memory temporary table before it goes to disk.", group: "Memory" },
+  innodb_buffer_pool_size: { label: "Buffer pool", description: "Memory MySQL keeps for caching data pages.", group: "Memory" },
 };
 
 export const poolInfo: Record<string, { label: string; description: string }> = {
@@ -57,6 +68,7 @@ export const formatSetting = (name: string, setting: string, unit: string | null
     const multiplier = Number(unit.replace("kB", "") || 1);
     return formatBytesFromKb(numeric * multiplier);
   }
+  if (unit === "B" && Number.isFinite(numeric)) return formatBytesFromKb(Math.round(numeric / 1024));
   if ((unit === "ms" || unit === "s" || unit === "min") && Number.isFinite(numeric)) return formatDuration(numeric, unit);
   return setting;
 };
@@ -64,17 +76,20 @@ export const formatSetting = (name: string, setting: string, unit: string | null
 export type DatabaseSettingsView = {
   available: true;
   isStandby: boolean;
-  parameters: { name: string; label: string; description: string; group: string; value: string; applies: "reload" | "restart"; pendingRestart: boolean; customized: boolean }[];
+  parameters: { name: string; label: string; description: string; group: string; value: string; applies: "reload" | "restart"; pendingRestart: boolean; customized: boolean; allowed: string | null }[];
   overrides: { database: string; label: string; value: string }[];
   pool: { key: string; label: string; description: string; value: string }[] | null;
   memoryLimit: string | null;
 };
 
 // Client-safe view of an agent response: friendly labels, formatted values, no paths or units.
-export const toSettingsView = (raw: AgentCluster): DatabaseSettingsView => ({
+export const toSettingsView = (raw: AgentCluster): DatabaseSettingsView => {
+  const engine = raw.mysql ?? raw.postgres;
+  if (!engine) throw new Error("Agent response has no engine settings.");
+  return {
   available: true,
-  isStandby: raw.postgres.is_standby,
-  parameters: raw.postgres.parameters
+  isStandby: engine.is_standby,
+  parameters: engine.parameters
     .filter((parameter) => parameter.name in parameterInfo)
     .map((parameter) => ({
       name: parameter.name,
@@ -84,8 +99,9 @@ export const toSettingsView = (raw: AgentCluster): DatabaseSettingsView => ({
       pendingRestart: parameter.pending_restart,
       // "default" means untouched; anything else was set in config by Codeva (or later, the client).
       customized: parameter.source !== "default",
+      allowed: parameter.allowed?.text ?? null,
     })),
-  overrides: raw.postgres.database_overrides
+  overrides: engine.database_overrides
     .filter((override) => override.name in parameterInfo)
     .map((override) => ({ database: override.database, label: parameterInfo[override.name].label, value: override.value })),
   pool: raw.pgbouncer
@@ -96,4 +112,5 @@ export const toSettingsView = (raw: AgentCluster): DatabaseSettingsView => ({
   memoryLimit: raw.limits.MemoryHigh && raw.limits.MemoryHigh !== "infinity"
     ? formatBytesFromKb(Number(raw.limits.MemoryHigh) / 1024)
     : null,
-});
+};
+};
