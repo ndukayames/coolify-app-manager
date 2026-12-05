@@ -169,7 +169,7 @@ export function DatabaseView({ id, onBack }: { id: string; onBack: () => void })
               </div>
               <Meter used={data.cpuCores ?? 0} total={data.plan.cpu} />
               <Sparkline points={data.series.cpuCores} />
-              <small className="muted-inline">{splitText(data.breakdown.postgres.cpuCores, data.breakdown.pgbouncer?.cpuCores, formatCores)}</small>
+              <small className="muted-inline">{splitText(data.breakdown.database.cpuCores, data.breakdown.pooler?.cpuCores, formatCores)}</small>
             </div>
             <div className="usage-card">
               <span className="utility-label">Memory</span>
@@ -179,7 +179,7 @@ export function DatabaseView({ id, onBack }: { id: string; onBack: () => void })
               </div>
               <Meter used={data.memoryBytes ?? 0} total={data.plan.memoryMb ? data.plan.memoryMb * 1024 * 1024 : null} />
               <Sparkline points={data.series.memoryBytes} />
-              <small className="muted-inline">{splitText(data.breakdown.postgres.memoryBytes, data.breakdown.pgbouncer?.memoryBytes, formatBytes)}</small>
+              <small className="muted-inline">{splitText(data.breakdown.database.memoryBytes, data.breakdown.pooler?.memoryBytes, formatBytes)}</small>
             </div>
             {data.replica ? (
               <div className="usage-card">

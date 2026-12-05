@@ -22,6 +22,7 @@ type ManagedUser = { id: string; email: string; name: string; createdAt: string;
 type AdminDatabase = {
   id: string;
   name: string;
+  engine: string;
   server: string;
   cluster: string;
   exporterInstance: string;
@@ -38,6 +39,7 @@ type TenantDetail = {
   databases: AdminDatabase[];
 };
 type DiscoveredInstance = {
+  engine: "postgresql" | "mysql";
   server: string;
   instance: string;
   version: string | null;
@@ -266,6 +268,7 @@ function DatabasesTab({ tenant, onChanged, onNotice }: { tenant: TenantDetail; o
   const [formError, setFormError] = useState<string | null>(null);
   const instances = discovery.data?.instances ?? [];
   const selected = instances.find((item) => `${item.server}/${item.instance}` === form.target);
+  const isMysql = selected?.engine === "mysql";
 
   const register = async () => {
     if (!selected) return;
@@ -273,12 +276,13 @@ function DatabasesTab({ tenant, onChanged, onNotice }: { tenant: TenantDetail; o
     setFormError(null);
     try {
       await send(`/api/admin/tenants/${tenant.id}/databases`, "POST", {
+        engine: selected.engine,
         name: form.name,
         server: selected.server,
         instance: selected.instance,
         cluster: form.cluster,
-        pgbouncerUnit: form.pgbouncerUnit,
-        replica: form.replica,
+        pgbouncerUnit: isMysql ? "" : form.pgbouncerUnit,
+        replica: isMysql ? "" : form.replica,
         cpu: form.cpu,
         memoryMb: form.memoryGb ? Math.round(Number(form.memoryGb) * 1024) : "",
         storageGb: form.storageGb,
@@ -332,21 +336,23 @@ function DatabasesTab({ tenant, onChanged, onNotice }: { tenant: TenantDetail; o
       {adding ? (
         <div className="settings-form admin-db-form">
           <fieldset>
-            <Field label="Instance" hint="Postgres instances reporting to Prometheus.">
+            <Field label="Instance" hint="Postgres and MySQL instances reporting to Prometheus.">
               <select value={form.target} onChange={(event) => {
                 const item = instances.find((candidate) => `${candidate.server}/${candidate.instance}` === event.target.value);
-                setForm({ ...form, target: event.target.value, cluster: item?.version ? `${item.version.split(".")[0]}-` : form.cluster, name: form.name || (item?.instance ?? "") });
+                const prefix = item?.version ? `${item.version.split(".")[0]}-` : "";
+                setForm({ ...form, target: event.target.value, cluster: item?.engine === "mysql" ? `${prefix}mysql` : prefix || form.cluster, name: form.name || (item?.instance ?? "") });
               }}>
                 <option value="">Choose…</option>
                 {instances.filter((item) => !item.isReplica).map((item) => (
                   <option key={`${item.server}/${item.instance}`} value={`${item.server}/${item.instance}`} disabled={item.registeredTo !== null}>
-                    {item.server} · {item.instance} · PG {item.version ?? "?"}{item.port ? ` · :${item.port}` : ""}{item.registeredTo ? ` (${item.registeredTo})` : ""}
+                    {item.server} · {item.instance} · {item.engine === "mysql" ? "MySQL" : "PG"} {item.version ?? "?"}{item.port ? ` · :${item.port}` : ""}{item.registeredTo ? ` (${item.registeredTo})` : ""}
                   </option>
                 ))}
               </select>
             </Field>
             <Field label="Display name" hint="What the client sees."><input value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></Field>
-            <Field label="Cluster id" hint="As in pg_lsclusters, e.g. 16-main or 18-gridx."><input value={form.cluster} onChange={(event) => setForm({ ...form, cluster: event.target.value })} /></Field>
+            <Field label="Instance id" hint={isMysql ? "As in the db-agent config, e.g. 8-mysql." : "As in pg_lsclusters, e.g. 16-main or 18-gridx."}><input value={form.cluster} onChange={(event) => setForm({ ...form, cluster: event.target.value })} /></Field>
+            {isMysql ? null : <>
             <Field label="PgBouncer service" hint="systemd unit, e.g. pgbouncer-gridx. Optional."><input value={form.pgbouncerUnit} onChange={(event) => setForm({ ...form, pgbouncerUnit: event.target.value })} /></Field>
             <Field label="Standby replica (optional)">
               <select value={form.replica} onChange={(event) => setForm({ ...form, replica: event.target.value })}>
@@ -356,6 +362,7 @@ function DatabasesTab({ tenant, onChanged, onNotice }: { tenant: TenantDetail; o
                 ))}
               </select>
             </Field>
+            </>}
             <Field label="Plan: vCPU"><input type="number" min={0} step={0.5} value={form.cpu} onChange={(event) => setForm({ ...form, cpu: event.target.value })} /></Field>
             <Field label="Plan: memory (GB)"><input type="number" min={0} step={0.5} value={form.memoryGb} onChange={(event) => setForm({ ...form, memoryGb: event.target.value })} /></Field>
             <Field label="Plan: storage (GB)"><input type="number" min={0} value={form.storageGb} onChange={(event) => setForm({ ...form, storageGb: event.target.value })} /></Field>

@@ -2,8 +2,11 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import type { TenantSession } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { engines, isEngineId } from "@/lib/engines";
 
-// A client Postgres cluster as stored. server/cluster/exporterInstance/pgbouncerUnit/replica*
+// A client database instance (Postgres cluster, MySQL server, …) as stored. `cluster` is the
+// instance id the agent knows it by ("15-main", "8-mysql"); `engine` picks lib/engines.ts.
+// server/cluster/exporterInstance/pgbouncerUnit/replica*
 // are internal: they are spliced into PromQL (lib/db-metrics.ts) and will address the DB agent,
 // so they must never be sent to the browser. Use toPublicDatabase for anything client-facing.
 export type TenantDatabase = {
@@ -94,6 +97,7 @@ const assertMatch = (label: string, pattern: RegExp, value: string): string => {
 
 export type NewDatabase = {
   tenantId: string;
+  engine?: string;
   displayName: string;
   // Prometheus `server` label of the host, e.g. "prod-db-london" or "pisi-db".
   server: string;
@@ -115,15 +119,21 @@ export const addDatabase = (input: NewDatabase): string => {
     throw new Error("Replica needs both a server and an exporter instance.");
   }
 
+  const engine = input.engine ?? "postgresql";
+  if (!isEngineId(engine)) throw new Error(`Unknown engine: ${engine}`);
+  if (!engines[engine].hasPooler && input.pgbouncerUnit) throw new Error(`${engines[engine].label} has no connection pooler.`);
+  if (!engines[engine].hasReplica && input.replicaServer) throw new Error(`Replicas aren't supported for ${engines[engine].label} yet.`);
+
   const id = randomUUID();
   db.prepare(`
-    INSERT INTO tenant_database (id, tenant_id, display_name, server, cluster, exporter_instance, pgbouncer_unit,
+    INSERT INTO tenant_database (id, tenant_id, display_name, engine, server, cluster, exporter_instance, pgbouncer_unit,
       replica_server, replica_instance, cpu_allocation, memory_mb_allocation, storage_gb_allocation)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     id,
     input.tenantId,
     displayName,
+    engine,
     assertMatch("server", patterns.label, input.server),
     assertMatch("cluster", patterns.cluster, input.cluster),
     assertMatch("exporter instance", patterns.label, input.exporterInstance),
