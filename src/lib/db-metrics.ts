@@ -85,7 +85,8 @@ export const getDatabaseSummary = async (database: TenantDatabase, token?: Grafa
 // --- Detail (instance page) -------------------------------------------------------------------
 
 export type DatabaseDetail = DatabaseSummary & {
-  databases: { name: string; sizeBytes: number; connections: number }[];
+  // connections is null where the engine can't split them per database (MySQL).
+  databases: { name: string; sizeBytes: number; connections: number | null }[];
   replica: { up: boolean | null; lagSeconds: number | null } | null;
   // How the combined usage splits between the database and its connection pooler (if any).
   breakdown: { database: ResourceUsage; pooler: ResourceUsage | null };
@@ -128,7 +129,7 @@ export const getDatabaseDetail = async (database: TenantDatabase, token?: Grafan
       .map((sample) => ({
         name: sample.metric[label],
         sizeBytes: Number(sample.value[1]),
-        connections: connectionsByDb.get(sample.metric[label]) ?? 0,
+        connections: queries.databaseConnections ? connectionsByDb.get(sample.metric[label]) ?? 0 : null,
       }))
       .sort((left, right) => right.sizeBytes - left.sizeBytes),
     replica: replicaTarget

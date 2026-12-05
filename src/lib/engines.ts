@@ -58,8 +58,10 @@ const postgresql: Engine = {
   instanceHint: "Postgres cluster id, e.g. 15-main",
 };
 
-// MySQL's exporter has no per-schema sizes unless its information_schema collector is on (heavy),
-// so storage is the data volume's usage from node_exporter. MySQL keeps its data in
+// Storage is the data volume's usage from node_exporter (live). Per-schema sizes come from the
+// exporter's --collect.info_schema.tables; MySQL caches those for up to a day
+// (information_schema_stats_expiry), so the list can lag the total. MySQL doesn't report
+// connections per schema. MySQL keeps its data in
 // /var/lib/mysql on every server we run it on, on its own volume.
 const mysql: Engine = {
   label: "MySQL",
@@ -73,7 +75,8 @@ const mysql: Engine = {
       ` - max(node_filesystem_avail_bytes{server="${database.server}", mountpoint="/var/lib/mysql"})`,
     connections: (t) => `max(mysql_global_status_threads_connected{${t}})`,
     maxConnections: (t) => `max(mysql_global_variables_max_connections{${t}})`,
-    databaseSizes: null,
+    databaseSizes: (t) =>
+      `sum by (schema) (mysql_info_schema_table_size{${t}, schema!~"mysql|sys|information_schema|performance_schema"})`,
     databaseConnections: null,
     databaseLabel: "schema",
     replicaUp: null,
