@@ -6,7 +6,7 @@ import type { AdminSession, TenantSession } from "@/lib/auth";
 import { listTenantDatabases } from "@/lib/databases";
 import { getAppsOverview } from "@/lib/overview";
 import type { Tenant } from "@/lib/tenants";
-import { createUser, deleteUser, getUser, listUsers, resetUserMfa, resetUserPassword, setTeamRole, signOutUser, UserError } from "@/lib/users";
+import { createUser, deleteUser, emailFailure, getUser, listUsers, resetUserMfa, resetUserPassword, sendWelcomeEmail, setTeamRole, signOutUser, UserError } from "@/lib/users";
 
 // Team management for one client, shared by the client's team admins (/api/team) and Codeva
 // admins (/api/admin/tenants/[id]/team). Callers have already checked who may use it.
@@ -74,7 +74,7 @@ export const addMember = async (context: TeamContext, request: Request): Promise
   try {
     const grants = teamRole === "member" ? await readGrants(context.tenant, body.access ?? []) : [];
     if (teamRole === "member" && !grants.length) return badRequest("Choose at least one app or database for this member.");
-    const { id, password } = await createUser({ email: body.email ?? "", name: body.name, role: "client", tenantId: context.tenant.id, teamRole });
+    const { id } = await createUser({ email: body.email ?? "", name: body.name, role: "client", tenantId: context.tenant.id, teamRole });
     try {
       setGrants(context.tenant.id, id, grants);
     } catch (error) {
@@ -85,7 +85,15 @@ export const addMember = async (context: TeamContext, request: Request): Promise
       teamRole,
       access: await describeGrants(context.tenant, grants),
     });
-    return privateJson({ message: "Member added.", id, password });
+    const email = (body.email ?? "").trim().toLowerCase();
+    const failure = await emailFailure(() => sendWelcomeEmail(id));
+    return privateJson({
+      message: failure
+        ? `Added ${email}, but the welcome email wasn't sent: ${failure} Use "Resend welcome email" when email is working.`
+        : `Added ${email}. We emailed them a link to set their password.`,
+      id,
+      emailSent: !failure,
+    });
   } catch (error) {
     return badRequest(error instanceof UserError || error instanceof Error ? error.message : "The member could not be added.");
   }
@@ -124,15 +132,25 @@ export const updateMember = async (context: TeamContext, id: string, request: Re
   }
 };
 
-// { action: "reset-password" | "sign-out" }
+// { action: "reset-password" | "resend-welcome" | "sign-out" }
 export const memberAction = async (context: TeamContext, id: string, request: Request): Promise<Response> => {
   const member = findMember(context.tenant, id);
   if (!member) return notFound();
   const { action } = await readJson<{ action: string }>(request);
   if (action === "reset-password") {
-    const password = await resetUserPassword(member.id);
+    const failure = await emailFailure(() => resetUserPassword(member.id));
     await audit(context, "team.member_password_reset", member);
-    return privateJson({ message: `New password set for ${member.email}. They were signed out.`, password });
+    return failure
+      ? privateJson({ message: `${member.email}'s password was reset and they were signed out, but the email wasn't sent: ${failure} Try again when email is working.` }, { status: 502 })
+      : privateJson({ message: `${member.email}'s password was reset and they were signed out. We emailed them a link to choose a new one.` });
+  }
+  // Only before they've finished setting up: after that, "Reset password" is the way.
+  if (action === "resend-welcome") {
+    if (member.mfaEnabled) return badRequest(`${member.email} has already set up their account. Use "Reset password" instead.`);
+    const failure = await emailFailure(() => sendWelcomeEmail(member.id));
+    if (failure) return privateJson({ message: `The welcome email wasn't sent: ${failure}` }, { status: 502 });
+    await audit(context, "team.member_welcome_resent", member);
+    return privateJson({ message: `We emailed ${member.email} a new link to set their password. Older links no longer work.` });
   }
   if (action === "sign-out") {
     await signOutUser(member.id);

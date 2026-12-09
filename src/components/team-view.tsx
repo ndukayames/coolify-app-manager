@@ -3,7 +3,7 @@
 import { Plus as plus } from "lucide-react";
 import { useState } from "react";
 import useSWR from "swr";
-import { Field, SecretReveal } from "@/components/form-bits";
+import { Field } from "@/components/form-bits";
 
 // Team members and what they can reach. Used by a client's team admins (endpoint "/api/team") and
 // by Codeva admins for any client ("/api/admin/tenants/<id>/team"); both APIs enforce the same rules.
@@ -124,7 +124,6 @@ export function TeamView({ endpoint, onNotice }: { endpoint: string; onNotice: (
   const [form, setForm] = useState({ email: "", name: "" });
   const [draft, setDraft] = useState<Draft>({ teamRole: "member", access: new Map() });
   const [editing, setEditing] = useState<{ member: Member; draft: Draft } | null>(null);
-  const [secret, setSecret] = useState<{ label: string; value: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -134,12 +133,12 @@ export function TeamView({ endpoint, onNotice }: { endpoint: string; onNotice: (
     setBusy(true);
     setFormError(null);
     try {
-      const result = await send<{ password: string }>(`${endpoint}/members`, "POST", {
+      const result = await send(`${endpoint}/members`, "POST", {
         ...form,
         teamRole: draft.teamRole,
         access: toGrants(draft.access),
       });
-      setSecret({ label: `Password for ${form.email}`, value: result.password });
+      onNotice(result.message);
       setForm({ email: "", name: "" });
       setDraft({ teamRole: "member", access: new Map() });
       setAdding(false);
@@ -169,17 +168,15 @@ export function TeamView({ endpoint, onNotice }: { endpoint: string; onNotice: (
     }
   };
 
-  const act = async (member: Member, action: "reset-password" | "reset-mfa" | "sign-out" | "delete") => {
+  const act = async (member: Member, action: "reset-password" | "resend-welcome" | "reset-mfa" | "sign-out" | "delete") => {
     if (action === "delete" && !window.confirm(`Remove ${member.email}? They lose access immediately.`)) return;
     if (action === "reset-mfa" && !window.confirm(`Reset ${member.email}'s two-step sign-in? Only do this after confirming it's really them. They'll be signed out.`)) return;
-    if (action === "reset-password" && !window.confirm(`Reset ${member.email}'s password? They'll be signed out.`)) return;
+    if (action === "reset-password" && !window.confirm(`Reset ${member.email}'s password? Their current password stops working, they'll be signed out, and we'll email them a link to choose a new one.`)) return;
     try {
       if (action === "delete") {
         onNotice((await send(`${endpoint}/members/${member.id}`, "DELETE")).message);
       } else {
-        const result = await send<{ message: string; password?: string }>(`${endpoint}/members/${member.id}`, "POST", { action });
-        if (result.password) setSecret({ label: `New password for ${member.email}`, value: result.password });
-        else onNotice(result.message);
+        onNotice((await send(`${endpoint}/members/${member.id}`, "POST", { action })).message);
       }
       void mutate();
     } catch (actError) {
@@ -198,8 +195,6 @@ export function TeamView({ endpoint, onNotice }: { endpoint: string; onNotice: (
           <button className="primary-button" onClick={() => { setAdding(true); setFormError(null); }}><Plus size={14} /> Add member</button>
         ) : null}
       </div>
-
-      {secret ? <SecretReveal label={secret.label} secret={secret.value} onDone={() => setSecret(null)} /> : null}
 
       {adding ? (
         <div className="team-form">
@@ -247,6 +242,7 @@ export function TeamView({ endpoint, onNotice }: { endpoint: string; onNotice: (
                       setEditing({ member, draft: { teamRole: member.teamRole, access: new Map(member.access.map((grant) => [keyOf(grant), grant.level])) } });
                     }}>Edit</button>
                   ) : null}
+                  {!member.mfaEnabled && !self ? <button className="text-button" onClick={() => act(member, "resend-welcome")}>Resend welcome email</button> : null}
                   <button className="text-button" onClick={() => act(member, "reset-password")}>Reset password</button>
                   <button className="text-button" onClick={() => act(member, "sign-out")} disabled={!member.activeSessions}>Sign out</button>
                   {/* Only Codeva admins can reset a second factor; the client API refuses it. */}

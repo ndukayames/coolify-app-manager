@@ -11,7 +11,7 @@ import {
 import { useState } from "react";
 import useSWR from "swr";
 import { ActivityView } from "@/components/activity-view";
-import { Field, SecretReveal } from "@/components/form-bits";
+import { Field } from "@/components/form-bits";
 import { TeamView } from "@/components/team-view";
 
 // Codeva staff console. Separate from the client dashboard: its own route (/admin), layout and
@@ -522,12 +522,9 @@ function SettingsTab({ tenant, onChanged, onDeleted, onNotice }: {
 function AdminsView({ onNotice }: { onNotice: (message: string) => void }) {
   const { data, mutate } = useSWR<{ admins: ManagedUser[]; currentUserId: string }>("/api/admin/admins", fetcher);
   const [email, setEmail] = useState("");
-  const [secret, setSecret] = useState<{ label: string; value: string } | null>(null);
-
   const add = async () => {
     try {
-      const result = await send<{ password: string }>("/api/admin/admins", "POST", { email });
-      setSecret({ label: `Password for ${email}`, value: result.password });
+      onNotice((await send("/api/admin/admins", "POST", { email })).message);
       setEmail("");
       void mutate();
     } catch (addError) {
@@ -535,20 +532,18 @@ function AdminsView({ onNotice }: { onNotice: (message: string) => void }) {
     }
   };
 
-  const act = async (user: ManagedUser, action: "reset-password" | "reset-mfa" | "delete") => {
+  const act = async (user: ManagedUser, action: "reset-password" | "resend-welcome" | "reset-mfa" | "delete") => {
     const question = action === "delete"
       ? `Remove admin ${user.email}?`
       : action === "reset-mfa"
         ? `Reset ${user.email}'s two-step sign-in? Only do this after confirming it's really them. They'll be signed out.`
-        : `Reset ${user.email}'s password?`;
-    if (!window.confirm(question)) return;
+        : action === "reset-password"
+          ? `Reset ${user.email}'s password? Their current password stops working, they'll be signed out, and we'll email them a link to choose a new one.`
+          : null;
+    if (question && !window.confirm(question)) return;
     try {
       if (action === "delete") onNotice((await send(`/api/admin/users/${user.id}`, "DELETE")).message);
-      else if (action === "reset-mfa") onNotice((await send(`/api/admin/users/${user.id}`, "POST", { action })).message);
-      else {
-        const result = await send<{ password: string }>(`/api/admin/users/${user.id}`, "POST", { action });
-        setSecret({ label: `New password for ${user.email}`, value: result.password });
-      }
+      else onNotice((await send(`/api/admin/users/${user.id}`, "POST", { action })).message);
       void mutate();
     } catch (actError) {
       onNotice(actError instanceof Error ? actError.message : "That didn't work.");
@@ -560,7 +555,6 @@ function AdminsView({ onNotice }: { onNotice: (message: string) => void }) {
       <section className="page-heading"><div><h1>Admins</h1></div></section>
       <section className="panel page-panel">
         <div className="app-tab">
-          {secret ? <SecretReveal label={secret.label} secret={secret.value} onDone={() => setSecret(null)} /> : null}
           <div className="admin-inline-form">
             <Field label="Email"><input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@thecodeva.com" /></Field>
             <button className="primary-button" onClick={add} disabled={!email}>Add admin</button>
@@ -571,6 +565,7 @@ function AdminsView({ onNotice }: { onNotice: (message: string) => void }) {
                 <span className="usage-name">{user.email}{user.id === data.currentUserId ? <small> · you</small> : null}</span>
                 <span>{user.mfaEnabled ? "Two-step on" : "Two-step not set up"} · {user.activeSessions ? `${user.activeSessions} session(s)` : "no sessions"}</span>
                 <span className="admin-actions">
+                  {!user.mfaEnabled && user.id !== data.currentUserId ? <button className="text-button" onClick={() => act(user, "resend-welcome")}>Resend welcome email</button> : null}
                   <button className="text-button" onClick={() => act(user, "reset-password")}>Reset password</button>
                   {user.id !== data.currentUserId && user.mfaEnabled ? <button className="text-button" onClick={() => act(user, "reset-mfa")}>Reset two-step</button> : null}
                   {user.id !== data.currentUserId ? <button className="text-button danger-text" onClick={() => act(user, "delete")}>Remove</button> : null}

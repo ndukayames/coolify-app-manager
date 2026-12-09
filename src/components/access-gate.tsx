@@ -23,7 +23,9 @@ export function AccessGate({ variant = "client" }: { variant?: "client" | "admin
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   // After a correct password, users with two-step sign-in on are asked for a code.
-  const [step, setStep] = useState<"password" | "code">("password");
+  // "forgot" asks for an email to send a reset link to; "sent" confirms without saying whether
+  // that email has an account.
+  const [step, setStep] = useState<"password" | "code" | "forgot" | "sent">("password");
   const [code, setCode] = useState<string>("");
   const [useBackupCode, setUseBackupCode] = useState<boolean>(false);
 
@@ -86,6 +88,78 @@ export function AccessGate({ variant = "client" }: { variant?: "client" | "admin
       setIsSubmitting(false);
     }
   };
+
+  const requestReset = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setError(null);
+    setIsSubmitting(true);
+    try {
+      const response = await fetch("/api/auth/request-password-reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim() }),
+      });
+      if (response.status === 429) throw new Error("Too many requests. Wait a minute and try again.");
+      if (!response.ok) throw new Error("That didn't work. Check the email address and try again.");
+      setStep("sent");
+    } catch (resetError) {
+      setError(resetError instanceof Error ? resetError.message : "That didn't work.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const backToSignIn = () => {
+    setStep("password");
+    setError(null);
+  };
+
+  if (step === "forgot" || step === "sent") {
+    return (
+      <main className="auth-page">
+        <div className="auth-glow" />
+        <section className="auth-card" aria-labelledby="forgot-title">
+          <div className="auth-mark"><Key size={20} /></div>
+          <span className="utility-label">Password reset</span>
+          {step === "sent" ? (
+            <>
+              <h1 id="forgot-title">Check your email</h1>
+              <p>If {email.trim()} has a Codeva Console account, we&apos;ve sent it a link to choose a new password. The link expires in 1 hour.</p>
+            </>
+          ) : (
+            <>
+              <h1 id="forgot-title">Forgot your password?</h1>
+              <p>Enter your sign-in email and we&apos;ll send you a link to choose a new one.</p>
+              <form method="post" onSubmit={requestReset}>
+                <label htmlFor="reset-email">Email</label>
+                <div className="auth-input-wrap">
+                  <Mail size={17} />
+                  <input
+                    id="reset-email"
+                    name="email"
+                    type="email"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder="you@company.com"
+                    autoComplete="username"
+                    autoFocus
+                    required
+                  />
+                </div>
+                {error ? <div className="auth-error" role="alert">{error}</div> : null}
+                <button className="primary-button auth-submit" type="submit" disabled={isSubmitting || !email.trim()}>
+                  {isSubmitting ? "Sending…" : "Send reset link"} <ArrowRight size={16} />
+                </button>
+              </form>
+            </>
+          )}
+          <small>
+            <button className="text-button mfa-signout" type="button" onClick={backToSignIn}>Back to sign in</button>
+          </small>
+        </section>
+      </main>
+    );
+  }
 
   if (step === "code") {
     return (
@@ -175,7 +249,10 @@ export function AccessGate({ variant = "client" }: { variant?: "client" | "admin
           </button>
         </form>
 
-        <small>Sessions expire after seven days.</small>
+        <small>
+          <button className="text-button mfa-signout" type="button" onClick={() => { setStep("forgot"); setError(null); }}>Forgot password?</button>
+          {" · "}Sessions expire after seven days.
+        </small>
       </section>
     </main>
   );

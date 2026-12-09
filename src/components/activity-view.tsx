@@ -25,6 +25,8 @@ const ACTION_LABELS: Record<string, string> = {
   "auth.sign_in_failed": "Failed sign-in",
   "auth.sign_out": "Signed out",
   "auth.password_changed": "Changed password",
+  "auth.password_reset_requested": "Asked for a password reset link",
+  "auth.password_reset": "Set a new password from an email link",
   "auth.mfa_enabled": "Turned on two-factor",
   "auth.mfa_disabled": "Turned off two-factor",
   "auth.mfa_failed": "Wrong two-factor code",
