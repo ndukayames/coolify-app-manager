@@ -9,7 +9,11 @@ export const dynamic = "force-dynamic";
 export default async function Home() {
   // Admins have no client view; they work in /admin.
   if (await isAdminSignedIn()) redirect("/admin");
-  if (await getTenantSession()) return <Dashboard />;
+  const session = await getTenantSession();
+  if (session) {
+    const role = session.user.teamRole === "admin" ? "Team admin" : "Member";
+    return <Dashboard user={{ name: session.user.name, email: session.user.email, roleLabel: `${role} · ${session.tenant.name}` }} />;
+  }
 
   // Signed in, but two-step sign-in isn't set up yet: nothing else is reachable until it is.
   const setupUser = await getMfaSetupUser();

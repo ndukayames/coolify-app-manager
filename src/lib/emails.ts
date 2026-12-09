@@ -32,8 +32,7 @@ const render = (email: Email): MailMessage & { to: "" } => {
     <td style="background:#12262B;padding:28px 40px;">
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
         <tr>
-          <td style="font-family:${SANS};font-size:19px;font-weight:700;color:#FFFFFF;letter-spacing:1.5px;">CODEVA<span style="color:#4FB3A9;">&nbsp;LTD</span></td>
-          <td align="right" style="font-family:${SANS};font-size:10px;font-weight:600;color:#8FB5B3;letter-spacing:1.6px;text-transform:uppercase;">Codeva Console</td>
+          <td style="font-family:${SANS};font-size:17px;font-weight:700;color:#FFFFFF;letter-spacing:0.2px;">Codeva Console</td>
         </tr>
       </table>
     </td>
@@ -72,8 +71,7 @@ const render = (email: Email): MailMessage & { to: "" } => {
   </tr>
   <tr>
     <td style="padding:28px 40px 36px 40px;">
-      <p style="margin:0 0 4px 0;font-family:${SANS};font-size:14.5px;line-height:1.6;color:#43565B;">Best regards,</p>
-      <p style="margin:0;font-family:${SANS};font-size:14.5px;line-height:1.6;font-weight:700;color:#12262B;">Codeva LTD</p>
+      <p style="margin:0;font-family:${SANS};font-size:14.5px;line-height:1.6;color:#43565B;">Best regards,</p>
     </td>
   </tr>
   <tr>
@@ -101,7 +99,6 @@ const render = (email: Email): MailMessage & { to: "" } => {
     email.note,
     "",
     "Best regards,",
-    "Codeva LTD",
     "",
     email.footnote,
   ].join("\n");

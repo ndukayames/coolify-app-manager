@@ -14,7 +14,6 @@ import {
   GitBranch as gitBranch,
   History as history,
   KeyRound as keyRound,
-  LogOut as logOut,
   Play as play,
   RefreshCw as refreshCw,
   Search as search,
@@ -29,6 +28,7 @@ import { AppView } from "@/components/app-view";
 import { DatabaseList, DatabaseView } from "@/components/database-view";
 import { DeploymentLogDrawer } from "@/components/deployment-log-drawer";
 import { EnvironmentDrawer } from "@/components/environment-drawer";
+import { ProfileMenu, type ProfileUser } from "@/components/profile-menu";
 import { StatusBadge } from "@/components/status-badge";
 import { TeamView } from "@/components/team-view";
 import { UsageView } from "@/components/usage-view";
@@ -201,10 +201,9 @@ function DeploymentList({ deployments, onSelect, loading = false }: {
   );
 }
 
-export function Dashboard() {
+export function Dashboard({ user }: { user: ProfileUser }) {
   const Refresh = refreshCw;
   const Search = search;
-  const SignOut = logOut;
   const Close = x;
   // The app list renders first; last deploys (one Coolify call per app) fill in when ready.
   const apps = useSWR<OverviewData>("/api/overview", fetcher, { refreshInterval: 60_000, revalidateOnFocus: true });
@@ -357,14 +356,6 @@ export function Dashboard() {
       ? [environmentProject.name, environment.name]
       : [{ overview: "Overview", applications: "Applications", deployments: "Deployments", databases: "Databases", usage: "Usage", activity: "Activity", team: "Team" }[activeView]];
 
-  const signOut = async () => {
-    await fetch("/api/auth/sign-out", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: "{}",
-    });
-    window.location.reload();
-  };
 
   const headline = attentionCount
     ? `${attentionCount} ${attentionCount === 1 ? "application needs" : "applications need"} attention`
@@ -436,10 +427,11 @@ export function Dashboard() {
           </div>
         ) : null}
         <div className="sidebar-footer">
-          <button className="icon-button" onClick={() => mutate()} aria-label="Refresh data" disabled={isValidating}>
-            <Refresh className={isValidating ? "spin" : ""} size={15} />
-          </button>
-          <button className="text-button sidebar-signout" onClick={signOut}><SignOut size={14} /> Sign out</button>
+          <ProfileMenu user={user}>
+            <button className="icon-button" onClick={() => mutate()} aria-label="Refresh data" disabled={isValidating}>
+              <Refresh className={isValidating ? "spin" : ""} size={15} />
+            </button>
+          </ProfileMenu>
         </div>
       </aside>
 

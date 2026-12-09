@@ -187,3 +187,32 @@ describe("forgot password", () => {
     assert.equal(inbox.length, 3);
   });
 });
+
+describe("change password (profile menu)", () => {
+  test("keeps this session, ends other sessions, and is audited", async () => {
+    const { id, password } = await lib.users.createUser({ email: "gus@acme.test", role: "admin", tenantId: null });
+    const signIn = async () => {
+      const response = await lib.auth.handler(new Request(`${BASE}/api/auth/sign-in/email`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: BASE },
+        body: JSON.stringify({ email: "gus@acme.test", password }),
+      }));
+      assert.equal(response.status, 200);
+      return response.headers.getSetCookie().map((cookie) => cookie.split(";")[0]).join("; ");
+    };
+    const here = await signIn();
+    await signIn(); // another device
+
+    const response = await lib.auth.handler(new Request(`${BASE}/api/auth/change-password`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: BASE, cookie: here },
+      body: JSON.stringify({ currentPassword: password, newPassword: "a-brand-new-password", revokeOtherSessions: true }),
+    }));
+    assert.equal(response.status, 200);
+    const sessions = lib.db.prepare("SELECT COUNT(*) AS n FROM session WHERE userId = ?").get(id) as { n: number };
+    assert.equal(sessions.n, 1, "only the session that changed it remains");
+    assert.equal((await call("/sign-in/email", { email: "gus@acme.test", password: "a-brand-new-password" })).status, 200);
+    const audit = lib.db.prepare("SELECT action FROM audit_event WHERE user_id = ? AND action = 'auth.password_changed'").all(id);
+    assert.equal(audit.length, 1);
+  });
+});
