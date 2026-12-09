@@ -14,7 +14,8 @@
     "user:password": "node --env-file-if-exists=.env --import tsx scripts/user-password.ts",
     "admin:add": "node --env-file-if-exists=.env --import tsx scripts/admin-add.ts",
     "user:mfa-reset": "node --env-file-if-exists=.env --import tsx scripts/user-mfa-reset.ts",
-    "build:scripts": "esbuild scripts/user-password.ts scripts/admin-add.ts scripts/user-mfa-reset.ts --bundle --platform=node --format=cjs --target=node22 --outdir=dist-scripts --out-extension:.js=.cjs --alias:@=./src --external:better-sqlite3"
+    "build:scripts": "esbuild scripts/user-password.ts scripts/admin-add.ts scripts/user-mfa-reset.ts --bundle --platform=node --format=cjs --target=node22 --outdir=dist-scripts --out-extension:.js=.cjs --alias:@=./src --external:better-sqlite3",
+    "test": "node --import tsx --test tests/*.test.ts"
   },
   "dependencies": {
     "@opennextjs/cloudflare": "^1.20.1",
@@ -22,6 +23,7 @@
     "better-sqlite3": "^13.0.3",
     "lucide-react": "1.24.0",
     "next": "16.4.6",
+    "nodemailer": "10.6.5",
     "qrcode": "1.5.4",
     "react": "19.2.7",
     "react-dom": "19.2.7",
@@ -31,12 +33,15 @@
     "@eslint/eslintrc": "3.3.6",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "26.1.1",
+    "@types/nodemailer": "8.0.2",
     "@types/qrcode": "^1.5.6",
     "@types/react": "19.2.17",
     "@types/react-dom": "19.2.3",
+    "@types/smtp-server": "3.5.13",
     "esbuild": "0.28.2",
     "eslint": "9.39.5",
     "eslint-config-next": "16.4.6",
+    "smtp-server": "3.21.9",
     "tsx": "^4.23.15",
     "typescript": "6.0.3",
     "wrangler": "^4.110.0"

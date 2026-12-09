@@ -1,9 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { MailError } from "@/lib/mail";
+import { clearResetTokens, LINK_HOURS, sendPasswordEmail, type LinkUser } from "@/lib/password-email";
 
-// Account management for /admin and scripts/. Passwords are generated here and returned once;
-// only the hash is stored, so they can't be shown again.
+// Account management for /admin and scripts/. New accounts get a random password nobody sees;
+// users set their own from the welcome email. (scripts/admin-add.ts prints it, for break-glass use.)
 
 export type Role = "admin" | "client";
 export type TeamRole = "admin" | "member";
@@ -81,12 +83,46 @@ export const createUser = async (input: {
   return { id: user.id, password };
 };
 
-export const resetUserPassword = async (userId: string): Promise<string> => {
+// Emails the user a one-time link to /set-password. Only the newest link works.
+const emailPasswordLink = async (userId: string, kind: "welcome" | "admin-reset"): Promise<void> => {
+  const user = db.prepare("SELECT id, email, name, role, tenantId FROM user WHERE id = ?").get(userId) as LinkUser | undefined;
+  if (!user) throw new UserError("User not found.");
   const ctx = await auth.$context;
-  const password = generatePassword();
-  await ctx.internalAdapter.updatePassword(userId, await ctx.password.hash(password));
+  const token = randomBytes(24).toString("base64url");
+  await ctx.internalAdapter.createVerificationValue({
+    value: user.id,
+    identifier: `reset-password:${token}`,
+    expiresAt: new Date(Date.now() + LINK_HOURS[kind] * 3_600_000),
+  });
+  clearResetTokens(user.id, token);
+  try {
+    await sendPasswordEmail(user, token, kind);
+  } catch (error) {
+    clearResetTokens(user.id);
+    throw error;
+  }
+};
+
+// The reason an email wasn't sent, for the admin's message; null when it went out.
+export const emailFailure = async (send: () => Promise<void>): Promise<string | null> => {
+  try {
+    await send();
+    return null;
+  } catch (error) {
+    if (error instanceof MailError || error instanceof UserError) return error.message;
+    throw error;
+  }
+};
+
+// New users get a link to choose their own password; nobody else ever sees it.
+export const sendWelcomeEmail = (userId: string): Promise<void> => emailPasswordLink(userId, "welcome");
+
+// The old password stops working and the user is signed out everywhere, then emailed a link.
+export const resetUserPassword = async (userId: string): Promise<void> => {
+  const ctx = await auth.$context;
+  await ctx.internalAdapter.updatePassword(userId, await ctx.password.hash(generatePassword()));
   await ctx.internalAdapter.deleteUserSessions(userId);
-  return password;
+  await emailPasswordLink(userId, "admin-reset");
 };
 
 export const signOutUser = async (userId: string): Promise<void> => {

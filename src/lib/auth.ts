@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { writeAudit, type AuditActor } from "@/lib/audit";
 import { db } from "@/lib/db";
+import { allowResetEmail, clearResetTokens, LINK_HOURS, sendPasswordEmail, type LinkUser } from "@/lib/password-email";
 import { getTenant, type Tenant } from "@/lib/tenants";
 
 type AuthUser = { id: string; email: string; role?: string | null; tenantId?: string | null; twoFactorEnabled?: boolean | null };
@@ -63,6 +64,24 @@ export const auth = betterAuth({
     // No self-service accounts: admins create users in /admin (or scripts/) and tie them to a tenant.
     disableSignUp: true,
     minPasswordLength: 12,
+    // "Forgot password" on the sign-in page. Better Auth answers the same way whether or not the
+    // email has an account; the email goes out in the background so the reply time doesn't tell
+    // either. Welcome and admin-reset links are made in lib/users.ts and use the same token.
+    resetPasswordTokenExpiresIn: LINK_HOURS.reset * 3600,
+    sendResetPassword: async ({ user, token }) => {
+      const linkUser = user as LinkUser;
+      if (!allowResetEmail(linkUser.id)) {
+        clearResetTokens(linkUser.id);
+        return;
+      }
+      clearResetTokens(linkUser.id, token);
+      void sendPasswordEmail(linkUser, token, "reset").catch(() => {});
+    },
+    revokeSessionsOnPasswordReset: true,
+    onPasswordReset: async ({ user }, request) => {
+      clearResetTokens(user.id);
+      writeAudit(actorFromUser(user as AuthUser), "auth.password_reset", null, null, request?.headers ?? null);
+    },
   },
   user: {
     additionalFields: {
@@ -124,6 +143,10 @@ export const auth = betterAuth({
           // Only users who haven't set up two-step sign-in yet get a session from the password alone.
           writeAudit(actorFromUser(ctx.context.newSession.user as AuthUser), "auth.sign_in", null, { mfa: false }, requestHeaders);
         }
+      }
+      if (ctx.path === "/request-password-reset" && !failed) {
+        const email = String((ctx.body as { email?: unknown } | undefined)?.email ?? "").trim().toLowerCase().slice(0, 320);
+        writeAudit(actorFromEmail(email), "auth.password_reset_requested", null, null, requestHeaders);
       }
       if (ctx.path === "/two-factor/enable") {
         // The response carries the new secret and the backup codes.

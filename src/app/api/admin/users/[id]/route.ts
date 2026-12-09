@@ -3,11 +3,11 @@ import { badRequest, readJson } from "@/lib/admin-api";
 import { privateJson } from "@/lib/api-response";
 import { recordAudit } from "@/lib/audit";
 import { requireAdminSession } from "@/lib/auth";
-import { deleteUser, getUser, resetUserMfa, resetUserPassword, signOutUser } from "@/lib/users";
+import { deleteUser, emailFailure, getUser, resetUserMfa, resetUserPassword, sendWelcomeEmail, signOutUser } from "@/lib/users";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
-// POST { action: "reset-password" | "sign-out" | "reset-mfa" }
+// POST { action: "reset-password" | "resend-welcome" | "sign-out" | "reset-mfa" }
 export async function POST(request: Request, context: RouteContext): Promise<Response> {
   const session = await requireAdminSession();
   if (session instanceof NextResponse) return session;
@@ -18,9 +18,18 @@ export async function POST(request: Request, context: RouteContext): Promise<Res
 
   const target = { type: "user", id: user.id, name: user.email };
   if (action === "reset-password") {
-    const password = await resetUserPassword(user.id);
+    const failure = await emailFailure(() => resetUserPassword(user.id));
     await recordAudit(session, "admin.user_password_reset", target, null, { tenantId: user.tenantId });
-    return privateJson({ message: `New password set for ${user.email}. They were signed out.`, password });
+    return failure
+      ? privateJson({ message: `${user.email}'s password was reset and they were signed out, but the email wasn't sent: ${failure} Try again when email is working.` }, { status: 502 })
+      : privateJson({ message: `${user.email}'s password was reset and they were signed out. We emailed them a link to choose a new one.` });
+  }
+  if (action === "resend-welcome") {
+    if (user.mfaEnabled) return badRequest(`${user.email} has already set up their account. Use "Reset password" instead.`);
+    const failure = await emailFailure(() => sendWelcomeEmail(user.id));
+    if (failure) return privateJson({ message: `The welcome email wasn't sent: ${failure}` }, { status: 502 });
+    await recordAudit(session, "admin.user_welcome_resent", target, null, { tenantId: user.tenantId });
+    return privateJson({ message: `We emailed ${user.email} a new link to set their password. Older links no longer work.` });
   }
   if (action === "sign-out") {
     await signOutUser(user.id);
