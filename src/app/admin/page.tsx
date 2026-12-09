@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminPage() {
   const admin = await getAdminSession();
-  if (admin) return <AdminConsole adminEmail={admin.user.email} />;
+  if (admin) return <AdminConsole user={{ name: admin.user.name, email: admin.user.email, roleLabel: "Codeva admin" }} />;
 
   const setupUser = await getMfaSetupUser();
   if (setupUser?.role === "admin") return <MfaSetup email={setupUser.email} variant="admin" />;

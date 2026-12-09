@@ -2597,10 +2597,169 @@ button.usage-row:hover {
   border-top: 1px solid var(--line);
 }
 
-.sidebar-signout {
-  gap: 6px;
+/* Signed-in user, bottom of the sidebar. Opens in place: the sidebar scrolls. */
+.sidebar-footer .profile {
+  flex: 1;
+  min-width: 0;
+}
+
+.profile-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.profile-button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px;
+  margin: -6px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.profile-button:hover,
+.profile-button[aria-expanded="true"] {
+  background: var(--surface-soft);
+}
+
+.profile-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--signal-soft);
+  color: var(--signal);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.profile-text {
+  display: grid;
+  min-width: 0;
+}
+
+.profile-text strong,
+.profile-text small,
+.profile-panel-head strong,
+.profile-panel-head small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-text strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.profile-text small,
+.profile-panel-head small {
+  color: var(--ink-faint);
+  font-size: 12px;
+}
+
+.profile-chevron {
+  flex: none;
+  color: var(--ink-faint);
+  transition: transform 0.15s ease;
+}
+
+.profile-chevron.closed {
+  transform: rotate(180deg);
+}
+
+.profile-panel {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 12px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+}
+
+.profile-panel-head {
+  display: grid;
+  gap: 2px;
+  padding: 6px 8px 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.profile-panel-head strong {
+  font-size: 13px;
+}
+
+.profile-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
   color: var(--ink-soft);
   font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.profile-item:hover {
+  background: var(--surface-soft);
+  color: var(--ink);
+}
+
+.profile-form {
+  display: grid;
+  gap: 10px;
+  padding: 8px;
+}
+
+.profile-form strong {
+  font-size: 13px;
+}
+
+.profile-form small {
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.profile-form label {
+  display: grid;
+  gap: 4px;
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.profile-form input {
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--field);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.profile-form .form-error {
+  margin: 0;
+  font-size: 12px;
+}
+
+.profile-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .content-column {
@@ -2893,20 +3052,6 @@ button.usage-row:hover {
   display: flex;
   align-items: flex-end;
   gap: 12px;
-}
-
-.admin-footer {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-}
-
-.admin-footer small {
-  overflow: hidden;
-  max-width: 100%;
-  color: var(--ink-faint);
-  font-size: 12px;
-  text-overflow: ellipsis;
 }
 
 .secret-reveal {

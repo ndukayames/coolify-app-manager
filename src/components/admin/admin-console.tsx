@@ -4,7 +4,6 @@ import {
   ArrowLeft as arrowLeft,
   Building2 as building,
   History as history,
-  LogOut as logOut,
   Plus as plus,
   ShieldCheck as shield,
 } from "lucide-react";
@@ -12,6 +11,7 @@ import { useState } from "react";
 import useSWR from "swr";
 import { ActivityView } from "@/components/activity-view";
 import { Field } from "@/components/form-bits";
+import { ProfileMenu, type ProfileUser } from "@/components/profile-menu";
 import { TeamView } from "@/components/team-view";
 
 // Codeva staff console. Separate from the client dashboard: its own route (/admin), layout and
@@ -67,19 +67,14 @@ const send = async <T = { message: string },>(url: string, method: string, paylo
   return body;
 };
 
-export function AdminConsole({ adminEmail }: { adminEmail: string }) {
+export function AdminConsole({ user }: { user: ProfileUser }) {
   const Building = building;
   const Shield = shield;
   const History = history;
-  const SignOut = logOut;
   const [view, setView] = useState<"clients" | "admins" | "activity">("clients");
   const [tenantId, setTenantId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const signOut = async () => {
-    await fetch("/api/auth/sign-out", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-    window.location.reload();
-  };
 
   return (
     <div className="app-shell">
@@ -100,9 +95,8 @@ export function AdminConsole({ adminEmail }: { adminEmail: string }) {
           </button>
         </nav>
         <div className="sidebar-section" />
-        <div className="sidebar-footer admin-footer">
-          <small>{adminEmail}</small>
-          <button className="text-button sidebar-signout" onClick={signOut}><SignOut size={14} /> Sign out</button>
+        <div className="sidebar-footer">
+          <ProfileMenu user={user} />
         </div>
       </aside>
       <div className="content-column">
