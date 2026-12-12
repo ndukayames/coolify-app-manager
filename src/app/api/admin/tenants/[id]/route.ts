@@ -21,8 +21,8 @@ export async function GET(_request: Request, context: RouteContext): Promise<Res
   return privateJson({
     id: tenant.id,
     name: tenant.name,
-    hasGrafanaToken: tenant.grafanaToken !== null,
-    coolify: Array.isArray(projects) ? { ok: true, projects } : { ok: false, error: projects.error },
+    hasMetricsToken: tenant.grafanaToken !== null,
+    platform: Array.isArray(projects) ? { ok: true, projects } : { ok: false, error: projects.error },
     users: listUsers({ tenantId: tenant.id }),
     databases: listTenantDatabases(tenant.id).map(toAdminDatabase),
   });
@@ -34,7 +34,7 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
 
   const tenant = getTenant((await context.params).id);
   if (!tenant) return privateJson({ message: "Client not found." }, { status: 404 });
-  const body = await readJson<{ name: string; coolifyToken: string; grafanaToken: string | null }>(request);
+  const body = await readJson<{ name: string; platformToken: string; metricsToken: string | null }>(request);
 
   try {
     if (body.name !== undefined) {
@@ -45,17 +45,17 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
       renameTenant(tenant.id, name);
     }
     let projects: string[] | undefined;
-    if (body.coolifyToken) {
-      projects = await checkCoolifyToken(body.coolifyToken.trim());
-      setTenantToken(tenant.id, body.coolifyToken.trim());
+    if (body.platformToken) {
+      projects = await checkCoolifyToken(body.platformToken.trim());
+      setTenantToken(tenant.id, body.platformToken.trim());
     }
-    if (body.grafanaToken !== undefined) {
-      const grafanaToken = body.grafanaToken?.trim() || null;
+    if (body.metricsToken !== undefined) {
+      const grafanaToken = body.metricsToken?.trim() || null;
       if (grafanaToken) await checkGrafanaToken(grafanaToken);
       setTenantGrafanaToken(tenant.id, grafanaToken);
     }
     // Field names only: the tokens themselves are never recorded.
-    const fields = [body.name !== undefined && "name", body.coolifyToken && "coolify_token", body.grafanaToken !== undefined && "grafana_token"].filter(Boolean);
+    const fields = [body.name !== undefined && "name", body.platformToken && "platform_token", body.metricsToken !== undefined && "metrics_token"].filter(Boolean);
     await recordAudit(session, "admin.tenant_updated", { type: "tenant", id: tenant.id, name: tenant.name }, { fields }, { tenantId: tenant.id });
     return privateJson({ message: "Client updated.", projects });
   } catch (error) {

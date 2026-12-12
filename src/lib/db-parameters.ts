@@ -38,7 +38,7 @@ export const poolInfo: Record<string, { label: string; description: string }> = 
   default_pool_size: { label: "Pool size", description: "Server connections per database/user pair." },
   reserve_pool_size: { label: "Reserve pool", description: "Extra connections allowed when the pool is exhausted." },
   min_pool_size: { label: "Minimum pool", description: "Server connections kept open even when idle." },
-  max_client_conn: { label: "Max client connections", description: "Most app connections PgBouncer accepts." },
+  max_client_conn: { label: "Max client connections", description: "Most app connections the pooler accepts." },
   max_db_connections: { label: "Max connections per database", description: "Cap on server connections per database. 0 = no cap." },
   server_idle_timeout: { label: "Server idle timeout", description: "Close server connections idle this long (seconds)." },
   query_wait_timeout: { label: "Query wait timeout", description: "Fail a query waiting this long for a free connection (seconds)." },

@@ -200,7 +200,7 @@ export type AdminDatabase = PublicDatabase & {
   server: string;
   cluster: string;
   exporterInstance: string;
-  pgbouncerUnit: string | null;
+  poolerUnit: string | null;
   replica: string | null;
 };
 
@@ -209,6 +209,6 @@ export const toAdminDatabase = (database: TenantDatabase): AdminDatabase => ({
   server: database.server,
   cluster: database.cluster,
   exporterInstance: database.exporterInstance,
-  pgbouncerUnit: database.pgbouncerUnit,
+  poolerUnit: database.pgbouncerUnit,
   replica: database.replicaInstance ? `${database.replicaServer}/${database.replicaInstance}` : null,
 });

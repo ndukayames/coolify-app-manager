@@ -42,7 +42,32 @@ Restart the development server after changing `.env.local`.
 ```bash
 npm run lint
 npm run build
+npm test
 ```
+
+`npm run build` ends with `scripts/check-client-bundle.mjs`, which fails the build if any file a
+browser can download names the platform underneath (Coolify, PgBouncer, Grafana, Nixpacks, our
+internal hosts, and so on). Admin screens count too: their JS chunks are public URLs.
+
+## Platform names stay server-side
+
+Clients only ever see Codeva. Code that runs on the server can use the real names; anything that
+reaches the browser (UI text, JSON field names, error messages, deployment and audit logs) uses
+neutral ones. The admin screens use these labels:
+
+- **Platform** / platform team token — the client's Coolify team API token.
+- **Metrics** / metrics token — the client's Grafana org service-account token.
+- **Pooler service** — the PgBouncer systemd unit on the database server.
+
+Deployment logs go through `src/lib/deployment-logs.ts`, which drops platform steps and renames
+build-tool names in the client's build output. Build types are sent as `auto`, `static`,
+`dockerfile`, `image` or `compose`.
+
+Out of the Console's reach: the platform injects `COOLIFY_*` variables into every app container.
+Per-app setting `include_coolify_default_variables=false` (Coolify 4.7+) removes
+`COOLIFY_SERVER_IP`, `COOLIFY_APP_NAME`, `COOLIFY_PROJECT_NAME` and `COOLIFY_ENVIRONMENT_NAME`;
+`COOLIFY_URL`, `COOLIFY_FQDN`, `COOLIFY_BRANCH`, `COOLIFY_RESOURCE_UUID` and
+`COOLIFY_CONTAINER_NAME` are always set.
 
 ## Access control
 

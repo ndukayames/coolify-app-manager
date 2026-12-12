@@ -15,12 +15,12 @@ export async function POST(request: Request): Promise<Response> {
   const session = await requireAdminSession();
   if (session instanceof NextResponse) return session;
 
-  const body = await readJson<{ name: string; coolifyToken: string; grafanaToken: string }>(request);
+  const body = await readJson<{ name: string; platformToken: string; metricsToken: string }>(request);
   const name = body.name?.trim() ?? "";
-  const coolifyToken = body.coolifyToken?.trim() ?? "";
-  const grafanaToken = body.grafanaToken?.trim() || null;
+  const coolifyToken = body.platformToken?.trim() ?? "";
+  const grafanaToken = body.metricsToken?.trim() || null;
   if (!name || name.length > 80) return badRequest("Client name must be 1-80 characters.");
-  if (!coolifyToken) return badRequest("A Coolify team token is required.");
+  if (!coolifyToken) return badRequest("A platform team token is required.");
   if (getTenantByName(name)) return badRequest(`A client named "${name}" already exists.`);
 
   try {

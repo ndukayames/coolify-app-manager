@@ -53,6 +53,11 @@ export const redact = (line: string): string => {
     .replace(/\bsha256:[0-9a-f]{64}\b/g, "sha256:…")
     .replace(/\b[0-9a-f]{64}\b/g, "…");
   if (reservedPattern) value = value.replace(reservedPattern, "[internal]");
+  // Auto-detected builds run on a generated Dockerfile whose base image, paths and variables
+  // name the build tool. The steps stay readable; the tool's name doesn't.
+  value = value
+    .replace(/ghcr\.io\/railwayapp\/[\w.-]+(:[\w.-]+)?(@sha256:\S+)?/gi, "base-image")
+    .replace(/nixpacks|railpack|railwayapp/gi, (match) => (match === match.toUpperCase() ? "BUILDER" : "builder"));
   return value;
 };
 

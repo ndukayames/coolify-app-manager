@@ -102,12 +102,12 @@ export function DatabaseList({ databases, onOpen }: { databases: DatabaseListIte
 // "Database 12.60 GB · connection pooler 20 MB": usage is the sum of both services.
 const splitText = (
   postgres: number | null,
-  pgbouncer: number | null | undefined,
+  pooler: number | null | undefined,
   format: (value: number) => string,
 ): string => {
   if (postgres === null) return "Usage data isn't available for this database yet.";
   const parts = [`Database ${format(postgres)}`];
-  if (pgbouncer !== undefined && pgbouncer !== null) parts.push(`connection pooler ${format(pgbouncer)}`);
+  if (pooler !== undefined && pooler !== null) parts.push(`connection pooler ${format(pooler)}`);
   return parts.join(" · ");
 };
 
@@ -287,7 +287,7 @@ function SettingsTab({ id }: { id: string }) {
 
       {data.pool ? (
         <section>
-          <div className="panel-heading"><div><h3>Connection pool</h3><p>PgBouncer, in front of the database</p></div></div>
+          <div className="panel-heading"><div><h3>Connection pool</h3><p>Connection pooler in front of the database</p></div></div>
           <div className="usage-table db-table">
             {data.pool.map((setting) => (
               <div className="usage-row settings-row" key={setting.key}>

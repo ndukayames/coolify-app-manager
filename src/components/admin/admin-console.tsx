@@ -17,7 +17,7 @@ import { TeamView } from "@/components/team-view";
 // Codeva staff console. Separate from the client dashboard: its own route (/admin), layout and
 // APIs (/api/admin/*, admin-only). Tokens are write-only here; the API never returns them.
 
-type TenantOverview = { id: string; name: string; users: number; databases: number; hasGrafanaToken: boolean; createdAt: string };
+type TenantOverview = { id: string; name: string; users: number; databases: number; hasMetricsToken: boolean; createdAt: string };
 type ManagedUser = { id: string; email: string; name: string; createdAt: string; activeSessions: number; mfaEnabled: boolean };
 type AdminDatabase = {
   id: string;
@@ -26,15 +26,15 @@ type AdminDatabase = {
   server: string;
   cluster: string;
   exporterInstance: string;
-  pgbouncerUnit: string | null;
+  poolerUnit: string | null;
   replica: string | null;
   plan: { cpu: number | null; memoryMb: number | null; storageGb: number | null };
 };
 type TenantDetail = {
   id: string;
   name: string;
-  hasGrafanaToken: boolean;
-  coolify: { ok: true; projects: string[] } | { ok: false; error: string };
+  hasMetricsToken: boolean;
+  platform: { ok: true; projects: string[] } | { ok: false; error: string };
   users: ManagedUser[];
   databases: AdminDatabase[];
 };
@@ -147,7 +147,7 @@ function ClientsView({ onOpen, onNotice }: { onOpen: (id: string) => void; onNot
   const Plus = plus;
   const { data, error, mutate } = useSWR<{ tenants: TenantOverview[] }>("/api/admin/tenants", fetcher);
   const [creating, setCreating] = useState(false);
-  const [form, setForm] = useState({ name: "", coolifyToken: "", grafanaToken: "" });
+  const [form, setForm] = useState({ name: "", platformToken: "", metricsToken: "" });
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -156,8 +156,8 @@ function ClientsView({ onOpen, onNotice }: { onOpen: (id: string) => void; onNot
     setFormError(null);
     try {
       const result = await send<{ id: string; projects: string[] }>("/api/admin/tenants", "POST", form);
-      onNotice(`Client created. Coolify token sees ${result.projects.length} project(s): ${result.projects.join(", ") || "none"}.`);
-      setForm({ name: "", coolifyToken: "", grafanaToken: "" });
+      onNotice(`Client created. Platform token sees ${result.projects.length} project(s): ${result.projects.join(", ") || "none"}.`);
+      setForm({ name: "", platformToken: "", metricsToken: "" });
       setCreating(false);
       await mutate();
       onOpen(result.id);
@@ -177,20 +177,20 @@ function ClientsView({ onOpen, onNotice }: { onOpen: (id: string) => void; onNot
 
       {creating ? (
         <section className="panel admin-form">
-          <div className="panel-heading"><div><h2>New client</h2><p>The Coolify token must come from the client&apos;s own Coolify team.</p></div></div>
+          <div className="panel-heading"><div><h2>New client</h2><p>The platform token must come from the client&apos;s own platform team.</p></div></div>
           <div className="settings-form"><fieldset>
             <Field label="Client name"><input value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="e.g. PISI" /></Field>
-            <Field label="Coolify team API token" hint="Keys & Tokens → API tokens, in the client's team. read, read:sensitive, write, deploy.">
-              <input type="password" autoComplete="off" value={form.coolifyToken} onChange={(event) => setForm({ ...form, coolifyToken: event.target.value })} />
+            <Field label="Platform team API token" hint="Keys & Tokens → API tokens, in the client's team. read, read:sensitive, write, deploy.">
+              <input type="password" autoComplete="off" value={form.platformToken} onChange={(event) => setForm({ ...form, platformToken: event.target.value })} />
             </Field>
-            <Field label="Grafana org token (optional)" hint="Service account (Viewer) in the client's Grafana org. Leave empty to use the default.">
-              <input type="password" autoComplete="off" value={form.grafanaToken} onChange={(event) => setForm({ ...form, grafanaToken: event.target.value })} />
+            <Field label="Metrics token (optional)" hint="Viewer service account in the client's own metrics org. Leave empty to use the default.">
+              <input type="password" autoComplete="off" value={form.metricsToken} onChange={(event) => setForm({ ...form, metricsToken: event.target.value })} />
             </Field>
           </fieldset></div>
           <div className="settings-actions">
             {formError ? <span className="form-error">{formError}</span> : <span />}
             <button className="secondary-button" onClick={() => setCreating(false)}>Cancel</button>
-            <button className="primary-button" onClick={create} disabled={busy || !form.name || !form.coolifyToken}>{busy ? "Checking token…" : "Create client"}</button>
+            <button className="primary-button" onClick={create} disabled={busy || !form.name || !form.platformToken}>{busy ? "Checking token…" : "Create client"}</button>
           </div>
         </section>
       ) : null}
@@ -198,13 +198,13 @@ function ClientsView({ onOpen, onNotice }: { onOpen: (id: string) => void; onNot
       {error ? <div className="page-error"><div><strong>Clients could not be loaded</strong><span>{error.message}</span></div></div> : null}
       <section className="panel page-panel">
         <div className="usage-table" role="table">
-          <div className="usage-row admin-row usage-head" role="row"><span>Client</span><span>Users</span><span>Databases</span><span>Grafana</span></div>
+          <div className="usage-row admin-row usage-head" role="row"><span>Client</span><span>Users</span><span>Databases</span><span>Metrics</span></div>
           {data?.tenants.map((tenant) => (
             <button className="usage-row admin-row" role="row" onClick={() => onOpen(tenant.id)} key={tenant.id}>
               <span className="usage-name">{tenant.name}</span>
               <span>{tenant.users}</span>
               <span>{tenant.databases}</span>
-              <span>{tenant.hasGrafanaToken ? "Own org token" : "Default"}</span>
+              <span>{tenant.hasMetricsToken ? "Own org token" : "Default"}</span>
             </button>
           ))}
           {data && !data.tenants.length ? <p className="muted-note admin-empty">No clients yet.</p> : null}
@@ -229,9 +229,9 @@ function ClientView({ id, onBack, onNotice }: { id: string; onBack: () => void; 
           <div className="app-name-line"><h2>{data?.name ?? "Client"}</h2></div>
           <p>
             {data
-              ? data.coolify.ok
-                ? `Coolify: ${data.coolify.projects.length} project(s) · Grafana: ${data.hasGrafanaToken ? "own org token" : "default"}`
-                : `Coolify token problem: ${data.coolify.error}`
+              ? data.platform.ok
+                ? `Platform: ${data.platform.projects.length} project(s) · Metrics: ${data.hasMetricsToken ? "own org token" : "default"}`
+                : `Platform token problem: ${data.platform.error}`
               : "Loading…"}
           </p>
         </div>
@@ -252,7 +252,7 @@ function ClientView({ id, onBack, onNotice }: { id: string; onBack: () => void; 
   );
 }
 
-const emptyDatabaseForm = { name: "", target: "", cluster: "", pgbouncerUnit: "", replica: "", cpu: "", memoryGb: "", storageGb: "" };
+const emptyDatabaseForm = { name: "", target: "", cluster: "", poolerUnit: "", replica: "", cpu: "", memoryGb: "", storageGb: "" };
 
 function DatabasesTab({ tenant, onChanged, onNotice }: { tenant: TenantDetail; onChanged: () => void; onNotice: (message: string) => void }) {
   const discovery = useSWR<{ instances: DiscoveredInstance[] }>("/api/admin/discovery", fetcher);
@@ -275,7 +275,7 @@ function DatabasesTab({ tenant, onChanged, onNotice }: { tenant: TenantDetail; o
         server: selected.server,
         instance: selected.instance,
         cluster: form.cluster,
-        pgbouncerUnit: isMysql ? "" : form.pgbouncerUnit,
+        poolerUnit: isMysql ? "" : form.poolerUnit,
         replica: isMysql ? "" : form.replica,
         cpu: form.cpu,
         memoryMb: form.memoryGb ? Math.round(Number(form.memoryGb) * 1024) : "",
@@ -330,7 +330,7 @@ function DatabasesTab({ tenant, onChanged, onNotice }: { tenant: TenantDetail; o
       {adding ? (
         <div className="settings-form admin-db-form">
           <fieldset>
-            <Field label="Instance" hint="Postgres and MySQL instances reporting to Prometheus.">
+            <Field label="Instance" hint="Postgres and MySQL instances reporting metrics.">
               <select value={form.target} onChange={(event) => {
                 const item = instances.find((candidate) => `${candidate.server}/${candidate.instance}` === event.target.value);
                 const prefix = item?.version ? `${item.version.split(".")[0]}-` : "";
@@ -345,9 +345,9 @@ function DatabasesTab({ tenant, onChanged, onNotice }: { tenant: TenantDetail; o
               </select>
             </Field>
             <Field label="Display name" hint="What the client sees."><input value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></Field>
-            <Field label="Instance id" hint={isMysql ? "As in the db-agent config, e.g. 8-mysql." : "As in pg_lsclusters, e.g. 16-main or 18-gridx."}><input value={form.cluster} onChange={(event) => setForm({ ...form, cluster: event.target.value })} /></Field>
+            <Field label="Instance id" hint={isMysql ? "As in the agent config, e.g. 8-mysql." : "Cluster name, e.g. 16-main or 18-gridx."}><input value={form.cluster} onChange={(event) => setForm({ ...form, cluster: event.target.value })} /></Field>
             {isMysql ? null : <>
-            <Field label="PgBouncer service" hint="systemd unit, e.g. pgbouncer-gridx. Optional."><input value={form.pgbouncerUnit} onChange={(event) => setForm({ ...form, pgbouncerUnit: event.target.value })} /></Field>
+            <Field label="Pooler service" hint="Service unit name on the database server. Optional."><input value={form.poolerUnit} onChange={(event) => setForm({ ...form, poolerUnit: event.target.value })} /></Field>
             <Field label="Standby replica (optional)">
               <select value={form.replica} onChange={(event) => setForm({ ...form, replica: event.target.value })}>
                 <option value="">None</option>
@@ -417,7 +417,7 @@ function PlansTab({ tenantId, onNotice }: { tenantId: string; onNotice: (message
     <div className="app-tab">
       <div className="panel-heading"><div><h3>App plans</h3><p>Agreed vCPU and memory, shown to the client against actual usage. Not enforced.</p></div></div>
       {error ? <p className="form-error admin-error">{error.message}</p> : null}
-      {!data && !error ? <p className="muted-note">Loading apps from Coolify…</p> : null}
+      {!data && !error ? <p className="muted-note">Loading apps…</p> : null}
       <div className="usage-table db-table">
         {data?.apps.length ? <div className="usage-row admin-plan-row usage-head"><span>App</span><span>vCPU</span><span>Memory (GB)</span><span /></div> : null}
         {data?.apps.map((app) => {
@@ -446,8 +446,8 @@ function SettingsTab({ tenant, onChanged, onDeleted, onNotice }: {
   onNotice: (message: string) => void;
 }) {
   const [name, setName] = useState(tenant.name);
-  const [coolifyToken, setCoolifyToken] = useState("");
-  const [grafanaToken, setGrafanaToken] = useState("");
+  const [platformToken, setPlatformToken] = useState("");
+  const [metricsToken, setMetricsToken] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
 
   const patch = async (key: string, payload: Record<string, unknown>, after?: () => void) => {
@@ -480,33 +480,33 @@ function SettingsTab({ tenant, onChanged, onDeleted, onNotice }: {
         </div>
       </fieldset>
       <fieldset>
-        <legend>Coolify</legend>
-        <Field label="Replace team API token" hint={tenant.coolify.ok ? `Current token sees: ${tenant.coolify.projects.join(", ") || "no projects"}` : tenant.coolify.error}>
-          <input type="password" autoComplete="off" value={coolifyToken} onChange={(event) => setCoolifyToken(event.target.value)} placeholder="Paste a new token" />
+        <legend>Platform</legend>
+        <Field label="Replace team API token" hint={tenant.platform.ok ? `Current token sees: ${tenant.platform.projects.join(", ") || "no projects"}` : tenant.platform.error}>
+          <input type="password" autoComplete="off" value={platformToken} onChange={(event) => setPlatformToken(event.target.value)} placeholder="Paste a new token" />
         </Field>
         <div className="admin-field-action">
-          <button className="secondary-button" onClick={() => patch("coolify", { coolifyToken }, () => setCoolifyToken(""))} disabled={busy !== null || !coolifyToken}>
-            {busy === "coolify" ? "Checking…" : "Save token"}
+          <button className="secondary-button" onClick={() => patch("platform", { platformToken }, () => setPlatformToken(""))} disabled={busy !== null || !platformToken}>
+            {busy === "platform" ? "Checking…" : "Save token"}
           </button>
         </div>
       </fieldset>
       <fieldset>
-        <legend>Grafana</legend>
-        <Field label={tenant.hasGrafanaToken ? "Replace org token" : "Org service-account token"} hint={tenant.hasGrafanaToken ? "Using this client's own Grafana org." : "Using the default Grafana token."}>
-          <input type="password" autoComplete="off" value={grafanaToken} onChange={(event) => setGrafanaToken(event.target.value)} placeholder="glsa_…" />
+        <legend>Metrics</legend>
+        <Field label={tenant.hasMetricsToken ? "Replace org token" : "Org service-account token"} hint={tenant.hasMetricsToken ? "Using this client's own metrics org." : "Using the default metrics token."}>
+          <input type="password" autoComplete="off" value={metricsToken} onChange={(event) => setMetricsToken(event.target.value)} placeholder="Paste a new token" />
         </Field>
         <div className="admin-field-action">
-          <button className="secondary-button" onClick={() => patch("grafana", { grafanaToken }, () => setGrafanaToken(""))} disabled={busy !== null || !grafanaToken}>
-            {busy === "grafana" ? "Checking…" : "Save token"}
+          <button className="secondary-button" onClick={() => patch("metrics", { metricsToken }, () => setMetricsToken(""))} disabled={busy !== null || !metricsToken}>
+            {busy === "metrics" ? "Checking…" : "Save token"}
           </button>
-          {tenant.hasGrafanaToken ? (
-            <button className="text-button danger-text" onClick={() => patch("grafana-clear", { grafanaToken: null })} disabled={busy !== null}>Use default instead</button>
+          {tenant.hasMetricsToken ? (
+            <button className="text-button danger-text" onClick={() => patch("metrics-clear", { metricsToken: null })} disabled={busy !== null}>Use default instead</button>
           ) : null}
         </div>
       </fieldset>
       <fieldset>
         <legend>Danger zone</legend>
-        <p className="muted-note field-note">Deleting removes the client, its users and its database registrations from the console. Nothing in Coolify or on the servers is touched.</p>
+        <p className="muted-note field-note">Deleting removes the client, its users and its database registrations from the console. Nothing on the platform or the servers is touched.</p>
         <div className="admin-field-action"><button className="secondary-button danger-text" onClick={remove}>Delete client</button></div>
       </fieldset>
     </div>
