@@ -63,17 +63,17 @@ export const deleteTenant = (id: string): void => {
   })();
 };
 
-export type TenantOverview = { id: string; name: string; users: number; databases: number; hasGrafanaToken: boolean; createdAt: string };
+export type TenantOverview = { id: string; name: string; users: number; databases: number; hasMetricsToken: boolean; createdAt: string };
 
 export const listTenantOverviews = (): TenantOverview[] =>
   (db.prepare(`
-    SELECT t.id, t.name, t.created_at AS createdAt, t.grafana_token IS NOT NULL AS hasGrafanaToken,
+    SELECT t.id, t.name, t.created_at AS createdAt, t.grafana_token IS NOT NULL AS hasMetricsToken,
       (SELECT COUNT(*) FROM user u WHERE u.tenantId = t.id) AS users,
       (SELECT COUNT(*) FROM tenant_database d WHERE d.tenant_id = t.id) AS databases
     FROM tenant t ORDER BY t.name
-  `).all() as (Omit<TenantOverview, "hasGrafanaToken"> & { hasGrafanaToken: number })[]).map((row) => ({
+  `).all() as (Omit<TenantOverview, "hasMetricsToken"> & { hasMetricsToken: number })[]).map((row) => ({
     ...row,
-    hasGrafanaToken: row.hasGrafanaToken === 1,
+    hasMetricsToken: row.hasMetricsToken === 1,
   }));
 
 export const listTenants = (): { id: string; name: string }[] =>

@@ -115,6 +115,14 @@ export function AppView(props: AppViewProps) {
 
 const ranges = ["1h", "6h", "24h", "7d"] as const;
 
+const buildPackLabels: Record<string, string> = {
+  auto: "Auto-detected",
+  static: "Static site",
+  dockerfile: "Dockerfile",
+  image: "Prebuilt image",
+  compose: "Compose file",
+};
+
 function UsageCard({ label, value, limit, points, ratio }: {
   label: string;
   value: string;
@@ -176,7 +184,7 @@ function OverviewTab({ application, details }: { application: Application; detai
         <div><dt>Repository</dt><dd>{details?.repository ?? application.gitRepository}</dd></div>
         <div><dt>Branch</dt><dd>{details?.branch ?? application.gitBranch}</dd></div>
         <div><dt>Commit</dt><dd><code>{application.gitCommitSha}</code></dd></div>
-        <div><dt>Build</dt><dd>{details?.buildPack ?? "…"}</dd></div>
+        <div><dt>Build</dt><dd>{details ? (buildPackLabels[details.buildPack] ?? "Auto-detected") : "…"}</dd></div>
         <div className="wide"><dt>Domains</dt><dd>{details?.domains.length ? details.domains.join(", ") : "None"}</dd></div>
         <div><dt>Exposed ports</dt><dd>{details?.portsExposes || "None"}</dd></div>
         <div><dt>Auto deploy</dt><dd>{details ? (details.autoDeploy ? "On push" : "Manual") : "…"}</dd></div>
@@ -245,8 +253,8 @@ function SettingsTab({ details, readOnly, onSaved }: { details: AppDetails; read
   };
 
   const branchOptions = branches.data?.branches ?? [];
-  // Coolify ignores install/build/start commands for these build packs.
-  const dockerManaged = ["dockerfile", "dockerimage", "dockercompose"].includes(details.buildPack);
+  // Install/build/start commands are ignored for these build types.
+  const dockerManaged = ["dockerfile", "image", "compose"].includes(details.buildPack);
 
   return (
     <div className="app-tab settings-form">

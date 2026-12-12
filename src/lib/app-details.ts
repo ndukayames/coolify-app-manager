@@ -14,6 +14,17 @@ const bool = (value: unknown): boolean => value === true;
 
 const repositoryName = (repository: string): string => repository.replace(/\.git$/, "").split("/").slice(-2).join("/");
 
+// The platform's build-pack ids name the build tools it uses; the browser gets neutral ones.
+const buildPacks: Record<string, string> = {
+  nixpacks: "auto",
+  railpack: "auto",
+  static: "static",
+  dockerfile: "dockerfile",
+  dockerimage: "image",
+  dockercompose: "compose",
+};
+const buildPackOf = (value: string): string => buildPacks[value] ?? "auto";
+
 export const toAppDetails = (raw: CoolifyApplicationDetails): AppDetails => {
   const settings = raw.settings ?? {};
 
@@ -22,7 +33,7 @@ export const toAppDetails = (raw: CoolifyApplicationDetails): AppDetails => {
     name: raw.name,
     description: text(raw.description),
     status: text(raw.status).split(":")[0] || "unknown",
-    buildPack: text(raw.build_pack),
+    buildPack: buildPackOf(text(raw.build_pack)),
     repository: repositoryName(text(raw.git_repository)),
     branch: text(raw.git_branch),
     domains: text(raw.fqdn).split(",").map((domain) => domain.trim()).filter(Boolean),

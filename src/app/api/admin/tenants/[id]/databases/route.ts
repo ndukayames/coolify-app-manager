@@ -14,7 +14,7 @@ type Body = {
   server: string;
   cluster: string;
   instance: string;
-  pgbouncerUnit: string;
+  poolerUnit: string;
   replica: string; // "server/instance" or empty
   cpu: number | string;
   memoryMb: number | string;
@@ -38,7 +38,7 @@ export async function POST(request: Request, context: RouteContext): Promise<Res
       server: body.server ?? "",
       cluster: body.cluster?.trim() ?? "",
       exporterInstance: body.instance ?? "",
-      pgbouncerUnit: body.pgbouncerUnit?.trim() || null,
+      pgbouncerUnit: body.poolerUnit?.trim() || null,
       replicaServer: replicaServer || null,
       replicaInstance: replicaInstance || null,
       cpuAllocation: optionalPositive(body.cpu, "vCPU"),
