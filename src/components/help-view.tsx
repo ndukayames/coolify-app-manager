@@ -1,110 +1,116 @@
 "use client";
 
-// Walkthroughs for client users, one per screen. Button and field names here must match the
-// screens exactly; update this file in the same change as any UI wording. Never name the
-// platform underneath: everything is "Codeva".
+import { useState } from "react";
 
-type Section = { id: string; title: string; adminOnly?: boolean; body: React.ReactNode };
+// Walkthroughs for client users, one tab per topic, styled like the rest of the Console.
+// Button and field names here must match the screens exactly: change this file in the same
+// change as any UI wording. Never name the platform underneath: everything is "Codeva".
 
-const Steps = ({ children }: { children: React.ReactNode }) => <ol className="help-steps">{children}</ol>;
+type Topic = { id: string; title: string; summary: string; adminOnly?: boolean; body: React.ReactNode };
+
+// A button or field name, as it appears on screen.
+const Q = ({ children }: { children: React.ReactNode }) => <span className="help-ui">“{children}”</span>;
+const Steps = ({ children }: { children: React.ReactNode }) => <ol>{children}</ol>;
 const Note = ({ children }: { children: React.ReactNode }) => <p className="help-note">{children}</p>;
-const B = ({ children }: { children: React.ReactNode }) => <strong>{children}</strong>;
 
-const sections: Section[] = [
+const topics: Topic[] = [
   {
     id: "getting-in",
     title: "Getting in",
+    summary: "First sign-in, two-step sign-in and passwords",
     body: (
       <>
         <h3>Your first sign-in</h3>
         <Steps>
-          <li>Open the welcome email from Codeva and click <B>Set your password</B>. The link works once and expires after 48 hours.</li>
-          <li>Choose a password of at least 12 characters, then click <B>Sign in</B>.</li>
-          <li>Sign in with your email and new password.</li>
-          <li>Set up two-step sign-in: confirm your password, scan the QR code with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password or similar) and enter the 6-digit code.</li>
-          <li>Save the backup codes somewhere safe, like a password manager. Each one works once if you lose your phone.</li>
+          <li>Open the welcome email from Codeva and click <Q>Set your password</Q>. The link works once and expires after 48 hours.</li>
+          <li>Choose a password of at least 12 characters, type it again and click <Q>Set password</Q>.</li>
+          <li>Click <Q>Sign in</Q> and sign in with your email and new password.</li>
+          <li>Confirm your password and click <Q>Continue</Q>.</li>
+          <li>Scan the QR code with an authenticator app, such as Google Authenticator, Microsoft Authenticator or 1Password. If you can&apos;t scan it, click <Q>Can&apos;t scan? Enter the key by hand</Q>.</li>
+          <li>Enter the 6-digit code from the app and click <Q>Turn on two-step sign-in</Q>.</li>
+          <li>Save the backup codes somewhere safe, for example with <Q>Copy all</Q> into a password manager. Then click <Q>Continue to the Console</Q>.</li>
         </Steps>
         <p>From then on, every sign-in asks for your password and a 6-digit code from the app.</p>
-        <Note>Link expired? Ask your team admin to click <B>Resend welcome email</B> for you. Only the newest link works.</Note>
+        <Note>Welcome link expired? Ask a team admin to resend it. Only the newest link works.</Note>
 
         <h3>Forgot your password</h3>
         <Steps>
-          <li>On the sign-in page, click <B>Forgot password?</B>.</li>
-          <li>Enter your email and click <B>Send reset link</B>.</li>
-          <li>Open the email and click <B>Choose a new password</B>. This link expires after 1 hour.</li>
+          <li>On the sign-in page, click <Q>Forgot password?</Q>.</li>
+          <li>Enter your email and click <Q>Send reset link</Q>.</li>
+          <li>In the email, click <Q>Choose a new password</Q>. This link expires after 1 hour.</li>
+          <li>Set the new password, then sign in.</li>
         </Steps>
-        <p>Setting a new password signs you out on every device. You still need your authenticator code to sign in.</p>
+        <p>A new password signs you out on every device. You still need your authenticator code to sign in.</p>
 
         <h3>Change your password</h3>
         <Steps>
-          <li>Click your name at the bottom of the sidebar, then <B>Change password</B>.</li>
-          <li>Enter your current password and the new one twice, then click <B>Change</B>.</li>
+          <li>Click your name at the bottom of the sidebar, then <Q>Change password</Q>.</li>
+          <li>Enter your current password and the new one twice, then click <Q>Change</Q>.</li>
         </Steps>
         <p>You stay signed in here. Your other devices are signed out.</p>
 
         <h3>Lost your phone</h3>
-        <p>On the code screen, click <B>Lost your phone? Use a backup code</B>. If you have no backup codes left, contact Codeva. We check it&apos;s really you, then reset your two-step sign-in so you can set it up again.</p>
-
-        <Note>Sessions last seven days. Sign out from the menu under your name.</Note>
+        <p>On the code screen, click <Q>Lost your phone? Use a backup code</Q>. Each backup code works once. If you have none left, contact Codeva: we check it&apos;s really you, then reset your two-step sign-in so you can set it up again.</p>
+        <Note>Sessions last seven days. To sign out, click your name at the bottom of the sidebar.</Note>
       </>
     ),
   },
   {
-    id: "overview",
-    title: "Overview and applications",
+    id: "apps",
+    title: "Apps",
+    summary: "Finding apps, statuses and deployments",
     body: (
       <>
-        <p><B>Overview</B> shows your projects, how many apps are running, and your latest deploys. <B>Applications</B> lists every app you can see. Use <B>Search applications</B> to find one, or pick a project and environment in the sidebar.</p>
+        <h3>Finding your apps</h3>
+        <p><Q>Overview</Q> shows how many apps are running, the latest deploys and recent activity. <Q>Applications</Q> lists every app you can see; type in <Q>Search applications</Q> to find one. Your projects and their environments are in the sidebar under <Q>Projects</Q>.</p>
+        <p><Q>Deployments</Q> lists recent deployments across all apps. Filter them by project or service.</p>
+
         <h3>What the statuses mean</h3>
         <ul>
-          <li><B>Running</B>: the app is up.</li>
-          <li><B>Needs attention</B>: it is up, but something is wrong, such as a failing health check or a container restarting.</li>
-          <li><B>Stopped</B>: the app is not running.</li>
-          <li><B>Deploying</B>, <B>Queued</B>: a deployment is in progress or waiting its turn.</li>
-          <li><B>Successful</B>, <B>Failed</B>, <B>Cancelled</B>: how a deployment ended.</li>
+          <li><Q>Running</Q>: the app is up.</li>
+          <li><Q>Needs attention</Q>: it is up but unhealthy, for example a failing health check.</li>
+          <li><Q>Stopped</Q>: the app isn&apos;t running.</li>
+          <li><Q>Queued</Q> and <Q>Deploying</Q>: a deployment is waiting or in progress.</li>
+          <li><Q>Successful</Q>, <Q>Failed</Q> and <Q>Cancelled</Q>: how a deployment ended.</li>
         </ul>
-        <Note>Seeing <B>View only</B> on an app? You can read everything, but can&apos;t deploy or change it. Ask a team admin for manage access.</Note>
-      </>
-    ),
-  },
-  {
-    id: "deploying",
-    title: "Deploying an app",
-    body: (
-      <>
-        <p>With <B>Auto deploy</B> on, every push to the app&apos;s branch deploys it. You can also deploy by hand:</p>
+        <Note>An app marked “View only” can be read but not deployed or changed. Ask a team admin for manage access.</Note>
+
+        <h3>Deploy</h3>
+        <p>With auto deploy on, every push to the app&apos;s branch deploys it. To deploy by hand:</p>
         <Steps>
-          <li>Open the app and click <B>Deploy</B>.</li>
-          <li>Open the <B>Deployments</B> tab and click the new deployment to watch its build output. It refreshes every 3 seconds.</li>
-          <li>When it shows <B>Successful</B>, the new version is live.</li>
+          <li>Open the app and click <Q>Deploy</Q>.</li>
+          <li>Open the <Q>Deployments</Q> tab and click the newest deployment to see its build output. It refreshes every 3 seconds.</li>
+          <li>When it shows <Q>Successful</Q>, the new version is live.</li>
         </Steps>
-        <p>If a deployment shows <B>Failed</B>, open it and read the build output from the bottom up. The cause is usually in the last few lines. Use <B>Copy logs</B> to send them to us.</p>
+        <p>If it shows <Q>Failed</Q>, read the build output from the bottom up; the cause is usually in the last lines. <Q>Copy logs</Q> copies it to send to us.</p>
+
         <h3>Roll back</h3>
         <Steps>
-          <li>Open the app&apos;s <B>Deployments</B> tab.</li>
-          <li>Find the earlier version in the list and click <B>Roll back</B>.</li>
+          <li>Open the app&apos;s <Q>Deployments</Q> tab.</li>
+          <li>Find the earlier version and click <Q>Roll back</Q>.</li>
         </Steps>
-        <p>This redeploys that earlier build as it was, without building again. <B>Versions to keep</B> in Settings decides how many earlier builds you can roll back to.</p>
+        <p>That earlier build is redeployed as it was, without building again. <Q>Versions to keep</Q> in the app&apos;s settings decides how many earlier builds you can roll back to.</p>
       </>
     ),
   },
   {
     id: "environment",
     title: "Environment variables",
+    summary: "Viewing, changing and restoring an app's variables",
     body: (
       <>
-        <p>Click <B>Environment</B> at the top of an app. Values are hidden until you click <B>Show value</B> or <B>Reveal all</B>. Revealing a value is recorded in Activity.</p>
-        <h3>Change a variable</h3>
+        <p>Open an app and click <Q>Environment</Q>. Values stay hidden until you click <Q>Show value</Q> or <Q>Reveal all</Q>. Revealing values is recorded in Activity.</p>
+        <h3>Change variables</h3>
         <Steps>
-          <li>Edit a value, or add a new key, under <B>Variables</B>. Prefer to paste a whole file? Switch to <B>Developer mode</B> and edit it as <code>KEY=value</code> lines.</li>
-          <li>Click <B>Update &amp; redeploy</B> to apply the change straight away, or <B>Save changes</B> to apply it on the next deployment.</li>
+          <li>Under <Q>Variables</Q>, edit a value or add a new key. To paste a whole file instead, switch to <Q>Developer mode</Q> and edit <code>KEY=value</code> lines.</li>
+          <li>Click <Q>Update &amp; redeploy</Q> to apply the change now, or <Q>Save changes</Q> to apply it on the next deployment.</li>
         </Steps>
-        <Note>Deleting a variable isn&apos;t possible here yet. Ask Codeva if you need one removed.</Note>
+        <Note>Existing variables can&apos;t be deleted here yet. Ask Codeva to remove one.</Note>
         <h3>Undo a change</h3>
         <Steps>
-          <li>Open the <B>History</B> tab in the same panel. Each save is kept as a version, up to 50 per app.</li>
-          <li>Pick the version you want and click <B>Restore this version</B>. Keys added since then are kept.</li>
-          <li>Click <B>Redeploy now</B>. The app keeps its current values until it redeploys.</li>
+          <li>Open the <Q>History</Q> tab in the same panel. Each save is kept as a version, up to 50 per app.</li>
+          <li>Pick a version and click <Q>Restore this version</Q>. Keys added since then are kept.</li>
+          <li>Click <Q>Redeploy now</Q>. Until the app redeploys, it keeps its current values.</li>
         </Steps>
       </>
     ),
@@ -112,16 +118,21 @@ const sections: Section[] = [
   {
     id: "logs-settings",
     title: "Logs and settings",
+    summary: "Reading app logs and changing how an app builds and runs",
     body: (
       <>
         <h3>Logs</h3>
-        <p>The <B>Logs</B> tab shows what your app writes to its output. New lines appear live at the top. Pick a time range (1h, 6h and so on), type in <B>Search logs</B> and press Enter to filter.</p>
+        <p>The app&apos;s <Q>Logs</Q> tab shows what it writes to its output. New lines appear live at the top. Pick a time range (1h, 6h and so on), type in <Q>Search logs</Q> and press Enter to filter.</p>
         <h3>Settings</h3>
-        <p>The <B>Settings</B> tab holds the app&apos;s build and run options: branch, auto deploy, build and start commands, ports, domains, health check and deploy commands. Change what you need and click <B>Save settings</B>. Most changes apply on the next deployment.</p>
+        <Steps>
+          <li>Open the app&apos;s <Q>Settings</Q> tab and change what you need: branch, auto deploy, build and start commands, ports, domains, health check or deploy commands.</li>
+          <li>Click <Q>Save settings</Q>.</li>
+          <li>Click <Q>Deploy</Q>. Build and runtime changes only apply after a redeploy.</li>
+        </Steps>
         <ul>
-          <li><B>Pre-deployment command</B> runs in the new container before it gets traffic, which suits database migrations.</li>
-          <li><B>Domains</B>: one per line. Point the domain&apos;s DNS to Codeva first. Ask us for the record to add.</li>
-          <li><B>Watch paths</B>: only deploy when files matching these patterns change.</li>
+          <li><Q>Pre-deployment command</Q> runs in the new container before it receives traffic, e.g. database migrations.</li>
+          <li><Q>Domains</Q>: one per line. The domain&apos;s DNS must point to Codeva; ask us for the record.</li>
+          <li><Q>Watch paths</Q>: only deploy when files matching these patterns change.</li>
         </ul>
         <Note>The repository and git source are managed by Codeva. Ask us to change them.</Note>
       </>
@@ -130,74 +141,76 @@ const sections: Section[] = [
   {
     id: "databases",
     title: "Databases and usage",
+    summary: "Your managed databases and resource use",
     body: (
       <>
-        <p><B>Databases</B> lists the databases Codeva runs for you. Open one to see:</p>
+        <p><Q>Databases</Q> lists the databases Codeva runs for you. Open one to see:</p>
         <ul>
-          <li><B>Storage</B>, <B>Connections</B>, <B>CPU</B> and <B>Memory</B>, against your plan.</li>
-          <li>The list of databases inside it, with their sizes.</li>
-          <li><B>Settings</B>: its current configuration, and whether a change is waiting for a restart.</li>
+          <li>Storage, connections, CPU and memory, against your plan.</li>
+          <li>The databases inside it, with their sizes.</li>
+          <li>The <Q>Settings</Q> tab: its configuration, and any change waiting for a restart.</li>
         </ul>
-        <p><B>Usage</B> shows CPU and memory for each app and storage for each database, averaged over the last 5 minutes, next to your plan.</p>
-        <Note>Need a new database, more storage or a bigger plan? Contact Codeva.</Note>
+        <p><Q>Usage</Q> shows CPU and memory for each app, and storage and open connections for each database, averaged over the last 5 minutes.</p>
+        <Note>For a new database, more storage or a bigger plan, contact Codeva.</Note>
       </>
     ),
   },
   {
     id: "team",
-    title: "Managing your team",
+    title: "Team",
+    summary: "Adding people and looking after their accounts",
     adminOnly: true,
     body: (
       <>
-        <p>Team admins see <B>Team</B> and <B>Activity</B> in the sidebar.</p>
+        <p>Team admins see <Q>Team</Q> and <Q>Activity</Q> in the sidebar.</p>
         <h3>Add someone</h3>
         <Steps>
-          <li>Open <B>Team</B> and click <B>Add member</B>.</li>
-          <li>Enter their email and, if you like, their name.</li>
-          <li>Pick a role. A <B>Team admin</B> sees every app and database and manages the team. A <B>Member</B> only sees what you choose: for each app or database, pick <B>View</B> or <B>Manage</B>.</li>
-          <li>Click <B>Add member</B>. They get the welcome email straight away.</li>
+          <li>Open <Q>Team</Q> and click <Q>Add member</Q>.</li>
+          <li>Enter their email and, optionally, their name.</li>
+          <li>Pick a role. A <Q>Team admin</Q> sees every app and database and manages the team. A <Q>Member</Q> only sees what you choose: for each app or database, pick <Q>View</Q> or <Q>Manage</Q>.</li>
+          <li>Click <Q>Add member</Q>. They get the welcome email straight away.</li>
         </Steps>
         <h3>Look after someone&apos;s account</h3>
         <ul>
-          <li><B>Edit</B>: change their role or access.</li>
-          <li><B>Resend welcome email</B>: shown until they finish setting up. Older links stop working.</li>
-          <li><B>Reset password</B>: their password stops working, they are signed out, and they get an email to choose a new one.</li>
-          <li><B>Sign out</B>: ends their sessions on every device.</li>
-          <li><B>Remove</B>: they lose access immediately.</li>
+          <li><Q>Edit</Q>: change their role or access.</li>
+          <li><Q>Resend welcome email</Q>: shown until they finish setting up. Older links stop working.</li>
+          <li><Q>Reset password</Q>: their password stops working, they are signed out, and they get an email to choose a new one.</li>
+          <li><Q>Sign out</Q>: ends their sessions on every device.</li>
+          <li><Q>Remove</Q>: they lose access immediately.</li>
         </ul>
-        <Note>Lost phone and no backup codes? Only Codeva can reset someone&apos;s two-step sign-in, after checking it&apos;s really them.</Note>
+        <Note>Only Codeva can reset someone&apos;s two-step sign-in, after checking it&apos;s really them.</Note>
         <h3>Activity</h3>
-        <p><B>Activity</B> records who did what: sign-ins, deployments, rollbacks, settings and environment changes, and revealed values. Values themselves are never recorded. Records are kept for one year.</p>
+        <p><Q>Activity</Q> records who did what: sign-ins, deployments, rollbacks, settings and environment changes, and revealed values. Values themselves are never recorded. Records are kept for one year.</p>
       </>
     ),
   },
   {
-    id: "help",
-    title: "Getting help from Codeva",
+    id: "contact",
+    title: "Contact Codeva",
+    summary: "What we handle, and what to send us",
     body: (
       <>
         <p>Contact Codeva for anything you can&apos;t do here: new apps or databases, domains and DNS, plan changes, repository access, or a two-step reset.</p>
-        <p>When something breaks, send us the app name, roughly when it started, and the deployment logs or the lines from <B>Logs</B> that show the error. It saves a round trip.</p>
+        <p>When something breaks, send the app name, roughly when it started, and the deployment output or the log lines that show the error.</p>
       </>
     ),
   },
 ];
 
 export function HelpView({ isTeamAdmin }: { isTeamAdmin: boolean }) {
-  const visible = sections.filter((section) => !section.adminOnly || isTeamAdmin);
+  const visible = topics.filter((topic) => !topic.adminOnly || isTeamAdmin);
+  const [active, setActive] = useState(visible[0].id);
+  const topic = visible.find((item) => item.id === active) ?? visible[0];
+
   return (
-    <section className="panel page-panel help-panel">
-      <nav className="help-toc" aria-label="Help topics">
-        {visible.map((section) => <a href={`#${section.id}`} key={section.id}>{section.title}</a>)}
-      </nav>
-      <div className="help-body">
-        {visible.map((section) => (
-          <article className="help-section" id={section.id} key={section.id}>
-            <h2>{section.title}</h2>
-            {section.body}
-          </article>
+    <section className="panel page-panel">
+      <nav className="tab-bar" aria-label="Help topics">
+        {visible.map((item) => (
+          <button className={item.id === topic.id ? "active" : ""} onClick={() => setActive(item.id)} key={item.id}>{item.title}</button>
         ))}
-      </div>
+      </nav>
+      <div className="panel-heading"><div><h2>{topic.title}</h2><p>{topic.summary}</p></div></div>
+      <div className="help-body">{topic.body}</div>
     </section>
   );
 }
