@@ -6,6 +6,7 @@ import {
   ArrowUpRight as arrowUpRight,
   Box as box,
   ChevronRight as chevronRight,
+  CircleHelp as circleHelp,
   Database as databaseIcon,
   Folder as folder,
   Layers as layers,
@@ -28,13 +29,14 @@ import { AppView } from "@/components/app-view";
 import { DatabaseList, DatabaseView } from "@/components/database-view";
 import { DeploymentLogDrawer } from "@/components/deployment-log-drawer";
 import { EnvironmentDrawer } from "@/components/environment-drawer";
+import { HelpView } from "@/components/help-view";
 import { ProfileMenu, type ProfileUser } from "@/components/profile-menu";
 import { StatusBadge } from "@/components/status-badge";
 import { TeamView } from "@/components/team-view";
 import { UsageView } from "@/components/usage-view";
 import type { ApiMessage, Application, DatabaseListItem, Deployment, OverviewData, Project } from "@/lib/types";
 
-type View = "overview" | "applications" | "deployments" | "databases" | "usage" | "activity" | "team";
+type View = "overview" | "applications" | "deployments" | "databases" | "usage" | "activity" | "team" | "help";
 
 const emptyApplications: Application[] = [];
 const emptyDeployments: Deployment[] = [];
@@ -71,6 +73,7 @@ const navItems: { id: View; label: string; icon: typeof appWindow; teamAdminOnly
   { id: "usage", label: "Usage", icon: gauge },
   { id: "activity", label: "Activity", icon: history, teamAdminOnly: true },
   { id: "team", label: "Team", icon: usersIcon, teamAdminOnly: true },
+  { id: "help", label: "Help", icon: circleHelp },
 ];
 
 type ApplicationListProps = {
@@ -201,7 +204,7 @@ function DeploymentList({ deployments, onSelect, loading = false }: {
   );
 }
 
-export function Dashboard({ user }: { user: ProfileUser }) {
+export function Dashboard({ user, isTeamAdmin }: { user: ProfileUser; isTeamAdmin: boolean }) {
   const Refresh = refreshCw;
   const Search = search;
   const Close = x;
@@ -354,7 +357,7 @@ export function Dashboard({ user }: { user: ProfileUser }) {
     ? [openAppProject?.name ?? "Applications", openAppEnvironment?.name ?? "", openApplication.name].filter(Boolean)
     : environmentProject && environment
       ? [environmentProject.name, environment.name]
-      : [{ overview: "Overview", applications: "Applications", deployments: "Deployments", databases: "Databases", usage: "Usage", activity: "Activity", team: "Team" }[activeView]];
+      : [{ overview: "Overview", applications: "Applications", deployments: "Deployments", databases: "Databases", usage: "Usage", activity: "Activity", team: "Team", help: "Help" }[activeView]];
 
 
   const headline = attentionCount
@@ -371,7 +374,7 @@ export function Dashboard({ user }: { user: ProfileUser }) {
           <div><strong>Codeva Console</strong><small>{data?.instanceName ?? "Managed infrastructure"}</small></div>
         </div>
         <nav className="sidebar-nav">
-          {navItems.filter((item) => !item.teamAdminOnly || data?.teamRole === "admin").map((item) => {
+          {navItems.filter((item) => !item.teamAdminOnly || isTeamAdmin).map((item) => {
             const Icon = item.icon;
             const active = !openApplication && !selectedEnvironment && !openDatabaseId && activeView === item.id;
             return (
@@ -450,14 +453,14 @@ export function Dashboard({ user }: { user: ProfileUser }) {
         </section>
 
         {/* App data comes from Coolify; the Databases pages use Grafana and render regardless. */}
-        {error && !openDatabaseId && activeView !== "databases" && activeView !== "activity" && activeView !== "team" ? (
+        {error && !openDatabaseId && activeView !== "databases" && activeView !== "activity" && activeView !== "team" && activeView !== "help" ? (
           <section className="page-error">
             <div><strong>Service unavailable</strong><span>{error.message}</span></div>
             <button className="secondary-button" onClick={() => mutate()}>Try again</button>
           </section>
         ) : null}
 
-        {isLoading && !openDatabaseId && activeView !== "databases" && activeView !== "activity" && activeView !== "team" ? <DashboardSkeleton /> : null}
+        {isLoading && !openDatabaseId && activeView !== "databases" && activeView !== "activity" && activeView !== "team" && activeView !== "help" ? <DashboardSkeleton /> : null}
 
         {!isLoading && !error && !openDatabaseId && !openApplication && !selectedEnvironment && activeView === "overview" ? (
           <div className="overview-layout">
@@ -617,6 +620,9 @@ export function Dashboard({ user }: { user: ProfileUser }) {
 
         {!openDatabaseId && !openApplication && !selectedEnvironment && activeView === "team" ? (
           <TeamView endpoint="/api/team" onNotice={setNotice} />
+        ) : null}
+        {!openDatabaseId && !openApplication && !selectedEnvironment && activeView === "help" ? (
+          <HelpView isTeamAdmin={isTeamAdmin} />
         ) : null}
       </main>
       </div>

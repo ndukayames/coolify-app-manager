@@ -3447,4 +3447,50 @@ button.usage-row:hover {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   pointer-events: none;
+
+/* Help: plain text inside the usual panel, like the rest of the Console. */
+.help-body {
+  max-width: 760px;
+  padding: 4px 20px 24px;
+  color: var(--ink-soft);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.help-body h3 {
+  margin: 22px 0 6px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.help-body h3:first-child {
+  margin-top: 8px;
+}
+
+.help-body p,
+.help-body ol,
+.help-body ul {
+  margin: 0 0 10px;
+}
+
+.help-body ol,
+.help-body ul {
+  display: grid;
+  gap: 4px;
+  padding-left: 20px;
+}
+
+.help-body .help-ui {
+  color: var(--ink);
+}
+
+.help-body code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.help-body .help-note {
+  color: var(--ink-faint);
+  font-size: 12px;
 }
