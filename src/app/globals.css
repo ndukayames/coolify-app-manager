@@ -3432,6 +3432,22 @@ button.usage-row:hover {
   font-size: 11px;
 }
 
+/* Staging label: fixed, so it never shifts the layout. */
+.env-label {
+  position: fixed;
+  top: 10px;
+  right: 12px;
+  z-index: 1000;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  pointer-events: none;
+
 /* Help: plain text inside the usual panel, like the rest of the Console. */
 .help-body {
   max-width: 760px;
