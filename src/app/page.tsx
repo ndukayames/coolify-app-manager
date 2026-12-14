@@ -12,7 +12,7 @@ export default async function Home() {
   const session = await getTenantSession();
   if (session) {
     const role = session.user.teamRole === "admin" ? "Team admin" : "Member";
-    return <Dashboard user={{ name: session.user.name, email: session.user.email, roleLabel: `${role} · ${session.tenant.name}` }} />;
+    return <Dashboard user={{ name: session.user.name, email: session.user.email, roleLabel: `${role} · ${session.tenant.name}` }} isTeamAdmin={session.user.teamRole === "admin"} />;
   }
 
   // Signed in, but two-step sign-in isn't set up yet: nothing else is reachable until it is.
